@@ -1,6 +1,13 @@
+import os
+from pathlib import Path
+
 import pytest
 
 from antar import config
+
+_LOCAL_BROWSERS = Path(__file__).parent.parent / ".browsers"
+if _LOCAL_BROWSERS.exists():
+    os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", str(_LOCAL_BROWSERS))
 
 
 @pytest.fixture(autouse=True)

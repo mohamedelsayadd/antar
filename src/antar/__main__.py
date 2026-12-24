@@ -15,17 +15,19 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="antar", description="Finds LinkedIn hiring posts and applies by email.")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
     login = commands.add_parser("login", help="sign in again")
-    login.add_argument("service", choices=["chatgpt", "claude"])
+    login.add_argument("service", choices=["chatgpt", "claude", "linkedin"])
     return parser
 
 
 def login(service: str) -> None:
-    """Sign in, then use this provider."""
     from antar import wizard
 
     cfg = config.load()
     with config.lock():
-        wizard.login_llm(cfg, service, choose_model=True)
+        if service == "linkedin":
+            wizard.login_linkedin()
+        else:
+            wizard.login_llm(cfg, service, choose_model=True)
 
 
 def main(argv: list[str] | None = None) -> int:

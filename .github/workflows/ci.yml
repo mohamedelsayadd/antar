@@ -17,7 +17,7 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --locked
       - run: uv run ruff check
-      - run: uv run patchright install --with-deps chromium
+      - run: uv run patchright install --with-deps --no-shell chromium
       - run: uv run pytest -q
       - run: uv build
       - name: Install the wheel and start it

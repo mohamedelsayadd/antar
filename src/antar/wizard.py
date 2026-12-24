@@ -4,7 +4,7 @@ from getpass import getpass
 
 import httpx
 
-from antar import config
+from antar import config, db
 from antar.config import Config, UserError
 
 CLAUDE_KEY_HELP = (
@@ -71,3 +71,14 @@ def _reason(error: Exception) -> str:
         "expired": "the sign-in was refused. Please sign in again.",
         "other": f"{type(error).__name__}. Please try again later.",
     }[agent.failure_kind(error)]
+
+
+def login_linkedin() -> None:
+    from antar import linkedin
+
+    linkedin.install_browser()
+    print("A browser window opens now. Sign in to LinkedIn there. Antar never sees or stores your password.")
+    linkedin.sign_in()
+    with db.connect() as conn:
+        db.set_state(conn, "linkedin", "ok")
+    print("LinkedIn is connected.")
