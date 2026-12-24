@@ -31,3 +31,20 @@ def cfg(home):
     )  # fmt: skip
     config.save(cfg)
     return cfg
+
+
+@pytest.fixture
+def use_openai(monkeypatch):
+    """Send all model calls to a FakeOpenAI with the given steps."""
+    from fakes import FakeOpenAI
+
+    from antar import chatgpt
+
+    def use(*steps) -> FakeOpenAI:
+        fake = FakeOpenAI(*steps)
+        original = chatgpt.chat_model
+        monkeypatch.setattr(chatgpt, "access_token", lambda force=False: "test-token")
+        monkeypatch.setattr(chatgpt, "chat_model", lambda model: original(model, http_client=fake.client()))
+        return fake
+
+    return use
