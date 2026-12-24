@@ -1,0 +1,25 @@
+name: CI
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --locked
+      - run: uv run ruff check
+      - run: uv run patchright install --with-deps chromium
+      - run: uv run pytest -q
+      - run: uv build
+      - name: Install the wheel and start it
+        shell: bash
+        run: uv tool install dist/*.whl && "$(uv tool dir --bin)/antar" --help
