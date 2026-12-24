@@ -15,11 +15,22 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      - run: npm --prefix web test
+      - run: npm --prefix web run build
       - run: uv sync --locked
       - run: uv run ruff check
       - run: uv run patchright install --with-deps --no-shell chromium
       - run: uv run pytest -q
       - run: uv build
+      - name: The wheel must contain the web page
+        shell: bash
+        run: uv run --no-project python -m zipfile -l dist/*.whl | grep antar/ui_static/index.html
       - name: Install the wheel and start it
         shell: bash
         run: uv tool install dist/*.whl && "$(uv tool dir --bin)/antar" --help

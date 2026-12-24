@@ -1,14 +1,15 @@
 # Smoke test
 
-Live checks that need real accounts. The automated tests use fakes only, so **none of this has been tried yet**. Do checks 1–6 in order; stop at the first failure and look at `~/.antar/antar.log`.
+Live checks that need real accounts. The automated tests use fakes only, so **none of this has been tried yet**. Do checks 1–7 in order; stop at the first failure and look at `~/.antar/antar.log`.
 
 Do not test near another scheduled LinkedIn search on the same account.
 
 ## Before you start
 
 ```sh
+npm --prefix web ci && npm --prefix web run build
 uv build
-uv tool install dist/antar_agent-0.1.0-py3-none-any.whl
+uv tool install dist/antar_agent-0.3.0-py3-none-any.whl
 ```
 
 ## Checks
@@ -26,7 +27,7 @@ uv tool install dist/antar_agent-0.1.0-py3-none-any.whl
 
 This can email real employers. To limit it:
 
-1. In `~/.antar/config.json` set `"max_emails_per_day": 1`, `"max_pages": 1`, and `queries` to one query.
+1. In `~/.antar/config.json` set `"ask_before_applying": false`, `"max_emails_per_day": 1`, `"max_pages": 1`, and `queries` to one query.
 2. Ask a friend to publish a post that matches that query and contains an email address you own (not the Gmail address Antar sends from).
 3. `antar run`
 4. Check the email: correct facts, right language, CV attached, signature.
@@ -35,6 +36,16 @@ This can email real employers. To limit it:
 7. Restore the settings.
 
 If a real post uses up the one email first, the friend's post waits as "pending". Set the limit to 2 and run again.
+
+### Check 7: the web UI
+
+On Linux, macOS and Windows, with an empty `~/.antar`, once in English and once in Arabic:
+
+1. `antar ui` opens the browser. The address has no token after loading. From another device, `http://<this computer>:8765` does not answer.
+2. Go through the setup with real accounts: CV, ChatGPT (and once Claude), Gmail with a test email, LinkedIn. The LinkedIn window opens and the page says that it waits.
+3. In Arabic, the whole page reads from right to left and has no English sentences.
+4. Repeat check 5 with asking turned on: `antar run` sends nothing. The email appears under "Waiting for approval". Add an invented number: it is refused. Correct it and approve: it arrives, and appears under "Applied".
+5. Press Ctrl+C. The page says that Antar is not running, and the next hourly run still happens.
 
 **If ChatGPT rejects the request** (HTTP 400 in the log), LangChain does not fit the endpoint. The fallback is a small custom chat model over httpx that converts messages and tools and parses the stream.
 

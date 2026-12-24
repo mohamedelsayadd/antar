@@ -110,8 +110,12 @@ def sign_in(
     url, verifier, state = authorize_url()
     show(f"Continue in your browser. If it did not open, use this link:\n{url}")
     open_url(url)
-    pasted = ask("After authorizing, paste the code here: ").strip()
-    code, _, received_state = pasted.partition("#")
+    finish_sign_in(ask("After authorizing, paste the code here: "), verifier, state)
+
+
+def finish_sign_in(pasted: str, verifier: str, state: str) -> None:
+    """Exchange the code that the user copied from the Claude page."""
+    code, _, received_state = pasted.strip().partition("#")
     if not code or not received_state or not secrets.compare_digest(received_state, state):
         raise SignInError("The authorization code did not match this sign-in. Please try again.")
     tokens = _post_token(

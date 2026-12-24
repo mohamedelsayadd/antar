@@ -17,15 +17,26 @@ logger = logging.getLogger(__name__)
 
 
 class UserError(Exception):
-    """Something the user can fix; the message is shown as it is."""
+    """Something the user can fix. The CLI shows the message as it is; the web UI translates the code."""
+
+    code = "failed"
+
+    def __init__(self, message: str = "", code: str = "", value: str = ""):
+        super().__init__(message)
+        self.code = code or self.code
+        self.value = value  # data for the translated message: a number or a command, never a sentence
 
 
 class ConfigError(UserError):
     """The config is missing or invalid."""
 
+    code = "not_ready"
+
 
 class Busy(UserError):
     """Another Antar process holds the lock."""
+
+    code = "busy"
 
 
 @dataclass
@@ -78,9 +89,14 @@ class Config:
     llm_model: str = ""
     headless: bool = False
     accepted_risks: bool = False
+    ask_before_applying: bool = False  # new installs ask, see load(); configs from before this key stay automatic
+    notes: str = ""  # guidance for the agent, never a hard limit
 
 
 REQUIRED = ("name", "email", "phone", "city", "country", "job_titles", "queries", "llm_model")
+
+
+MAX_NOTES = 2_000
 
 
 def _is_range(value: object, low: float, high: float) -> bool:
@@ -94,25 +110,32 @@ def _is_range(value: object, low: float, high: float) -> bool:
 
 def problems(cfg: Config) -> list[str]:
     """Everything that stops a run, in words the user can act on."""
-    found = [f"{key} is missing" for key in REQUIRED if not getattr(cfg, key)]
+    return list(errors(cfg).values())
+
+
+def errors(cfg: Config) -> dict[str, str]:
+    """The problems by field."""
+    found = {key: f"{key} is missing" for key in REQUIRED if not getattr(cfg, key)}
     if cfg.years_experience is None:
-        found.append("years_experience is missing")
+        found["years_experience"] = "years_experience is missing"
     if not cfg.countries and not cfg.remote:
-        found.append("set at least one country, or remote")
+        found["countries"] = "set at least one country, or remote"
     if not cfg.accepted_risks:
-        found.append("the risk notice was not accepted")
+        found["accepted_risks"] = "the risk notice was not accepted"
     if not (HOME / "cv.pdf").exists() or not (HOME / "cv.txt").exists():
-        found.append("the CV is missing")
+        found["cv"] = "the CV is missing"
     if len(cfg.queries) > cfg.max_queries:
-        found.append(f"too many queries: {len(cfg.queries)}, the maximum is {cfg.max_queries}")
+        found["queries"] = f"too many queries: {len(cfg.queries)}, the maximum is {cfg.max_queries}"
     if cfg.llm_provider not in ("chatgpt", "claude"):
-        found.append("llm_provider must be chatgpt or claude")
+        found["llm_provider"] = "llm_provider must be chatgpt or claude"
     if not re.fullmatch(r"([01]\d|2[0-3]):[0-5]\d", str(cfg.report_time)):
-        found.append("report_time must look like 23:30")
+        found["report_time"] = "report_time must look like 23:30"
     if not _is_range(cfg.active_hours, 0, 23):
-        found.append("active_hours must be two hours between 0 and 23, first one smaller")
+        found["active_hours"] = "active_hours must be two hours between 0 and 23, first one smaller"
     if not _is_range(cfg.query_sleep_seconds, 0, 600):
-        found.append("query_sleep_seconds must be two numbers, first one smaller")
+        found["query_sleep_seconds"] = "query_sleep_seconds must be two numbers, first one smaller"
+    if len(cfg.notes) > MAX_NOTES:
+        found["notes"] = f"notes must not be longer than {MAX_NOTES} characters"
     minimums = {
         "max_queries": 1, "max_pages": 1, "agent_batch_size": 1, "agent_max_calls": 1, "post_max_chars": 1,
         "jitter_minutes": 0, "cooldown_hours": 0, "max_emails_per_day": 0, "pending_max_days": 1,
@@ -121,14 +144,14 @@ def problems(cfg: Config) -> list[str]:
     for key, minimum in minimums.items():
         value = getattr(cfg, key)
         if not isinstance(value, int) or isinstance(value, bool) or value < minimum:
-            found.append(f"{key} must be a whole number of at least {minimum}")
+            found[key] = f"{key} must be a whole number of at least {minimum}"
     return found
 
 
 def load() -> Config:
     path = HOME / "config.json"
     if not path.exists():
-        return Config()
+        return Config(ask_before_applying=True)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as e:

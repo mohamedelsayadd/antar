@@ -60,7 +60,9 @@ class Blocked(Exception):
 def install_browser() -> None:
     command = [sys.executable, "-m", "patchright", "install", "chromium", "--no-shell"]
     if subprocess.run(command).returncode != 0:
-        raise config.UserError("Chromium could not be installed. Check your connection and try again.")
+        raise config.UserError(
+            "Chromium could not be installed. Check your connection and try again.", "browser_install"
+        )
 
 
 @contextmanager
@@ -210,14 +212,18 @@ def sign_in() -> None:
             # A captcha or identity check may appear here; the user completes it in the window.
             while not is_signed_in(context):
                 if time.monotonic() > deadline:
-                    raise config.UserError("LinkedIn sign-in timed out. Please try again.")
+                    raise config.UserError("LinkedIn sign-in timed out. Please try again.", "linkedin_timeout")
                 if not context.pages:
-                    raise config.UserError("The LinkedIn window was closed before you signed in.")
+                    raise config.UserError("The LinkedIn window was closed before you signed in.", "linkedin_closed")
                 context.pages[-1].wait_for_timeout(1_000)
             page = context.pages[-1]
             page.goto(HOME_URL, wait_until="domcontentloaded", timeout=60_000)
             check_page(page)
         except (SessionExpired, Blocked) as e:
-            raise config.UserError(f"{e}. Finish it in your normal browser, then try again.") from e
+            raise config.UserError(
+                f"{e}. Finish it in your normal browser, then try again.", "linkedin_check"
+            ) from e
         except Error as e:
-            raise config.UserError("The LinkedIn window was closed or did not load. Please try again.") from e
+            raise config.UserError(
+                "The LinkedIn window was closed or did not load. Please try again.", "linkedin_closed"
+            ) from e

@@ -108,3 +108,10 @@ def test_the_model_does_not_see_private_values(cfg):
 def test_private_fields_in_a_cv(cfg):
     assert guard.private_fields(CV) == ["address", "nationality", "current_salary"]
     assert guard.private_fields("Built an address book and a salary prediction model") == []
+
+
+def test_reviewed_text_needs_no_evidence_but_every_other_check_stays(cfg):
+    assert guard.find(cfg, CV, POST, "Subject", BODY, None) == []
+    assert guard.find(cfg, CV, POST, "Subject", "I have 7 years. My salary is 25,000.", None) == [
+        ("numbers", "7, 25000"), ("current_salary", ""),
+    ]  # fmt: skip

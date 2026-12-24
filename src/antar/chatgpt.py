@@ -44,9 +44,13 @@ http = httpx.Client(timeout=30)
 class SignInError(config.UserError):
     """Sign-in did not finish."""
 
+    code = "sign_in_failed"
+
 
 class LoginExpired(config.UserError):
     """The saved login no longer works; the user must sign in again."""
+
+    code = "login_expired"
 
 
 def _b64(data: bytes) -> str:
@@ -113,7 +117,7 @@ def sign_in(show: Callable[[str], None] = print, open_url: Callable[[str], objec
         deadline = time.monotonic() + SIGN_IN_TIMEOUT
         while not result:
             if time.monotonic() > deadline:
-                raise SignInError("Sign-in timed out. Please try again.")
+                raise SignInError("Sign-in timed out. Please try again.", "sign_in_timeout")
             server.handle_request()
     finally:
         server.server_close()

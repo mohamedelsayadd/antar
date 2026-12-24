@@ -1,0 +1,79 @@
+import { cleanup, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, expect, test } from "vitest";
+import ar from "./ar.json";
+import { CONFIG, fakeApi, open, POST, STATE } from "./testing";
+
+const NAMES = /antar ui|antar\.log|ChatGPT|Claude|Anthropic|API|Gmail|Google|PDF|Pro|Max/g;
+
+/** Visible text and labels, without names and without data (which is marked with bdi or dir=auto). */
+function untranslated(): string[] {
+  const page = document.body.cloneNode(true) as HTMLElement;
+  for (const data of page.querySelectorAll("bdi, [dir=auto], [lang=en], option")) data.remove();
+  const labels = [...page.querySelectorAll("[aria-label],[alt],[title],[placeholder]")].flatMap((e) =>
+    ["aria-label", "alt", "title", "placeholder"].map((name) => e.getAttribute(name) ?? ""),
+  );
+  const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+  const texts = labels;
+  while (walker.nextNode()) texts.push(walker.currentNode.textContent ?? "");
+  return texts.filter((text) => /[A-Za-z]{2,}/.test(text.replace(NAMES, "")));
+}
+
+beforeEach(() => {
+  sessionStorage.clear();
+  window.location.hash = "";
+  window.scrollTo = () => {};
+});
+
+test("the dashboard has no English text", async () => {
+  const item = { ...POST, sent_at: "2026-12-24T10:00:00+00:00" };
+  fakeApi({
+    "GET /state": { ...STATE, llm: "expired", linkedin: "expired", schedule: false },
+    "GET /posts?list=waiting&page=1": { items: [item, { ...item, key: "k2", approval: "approved" }], total: 50 },
+    "GET /posts?list=applied&page=1": { items: [item], total: 1 },
+    "GET /posts?list=link&page=1": { items: [{ ...item, link: "" }], total: 1 },
+  });
+  open("ar");
+  await screen.findByRole("button", { name: ar["action.approve"] });
+  expect(untranslated()).toEqual([]);
+  for (const tab of ["tab.applied", "tab.link"] as const) {
+    await userEvent.click(screen.getByRole("tab", { name: ar[tab] }));
+    await screen.findByText(tab === "tab.applied" ? ar["post.signature"] : ar["post.no_link"]);
+    expect(untranslated()).toEqual([]);
+  }
+});
+
+test("settings have no English text", async () => {
+  window.location.hash = "#/settings";
+  fakeApi({ "GET /state": { ...STATE, cooldown_until: "2999-01-01T00:00:00+00:00" }, "GET /task": null });
+  open("ar");
+  await userEvent.click(await screen.findByLabelText(new RegExp(ar["applying.auto"])));
+  expect(untranslated()).toEqual([]);
+  for (const way of ["llm.claude_hint", "llm.key_hint"] as const) {
+    await userEvent.click(screen.getByText(ar[way]));
+    expect(untranslated()).toEqual([]);
+  }
+});
+
+test("setup steps have no English text", async () => {
+  const steps = [
+    { missing: ["accepted_risks"] },
+    { missing: ["cv"] },
+    { llm: "" },
+    { missing: ["years_experience"] },
+    { missing: ["queries"] },
+    { gmail: { address: "", saved: false } },
+    { linkedin: "" },
+  ];
+  for (const [index, change] of steps.entries()) {
+    fakeApi({
+      "GET /state": { ...STATE, config: { ...CONFIG, queries: [] }, ...change },
+      "GET /task": null,
+      "POST /cv/prefill": { name: "prefill", state: "running", link: "", result: {}, error: null },
+    });
+    open("ar");
+    await screen.findByText(ar["setup.step"].replace("{number}", `${index + 1}`).replace("{count}", "9"));
+    expect(untranslated(), `step ${index + 1}`).toEqual([]);
+    cleanup();
+  }
+});
