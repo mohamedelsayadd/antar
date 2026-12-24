@@ -148,3 +148,37 @@ def test_login_clears_expired_but_not_a_cooldown(home, monkeypatch):
         wizard.login_linkedin()
         assert db.get_state(conn, "linkedin") == "ok"
         assert db.get_state(conn, "cooldown_until").startswith("2999")
+
+
+def test_sign_in_waits_while_the_user_passes_a_check(monkeypatch):
+    """A captcha or login-restriction page during sign-in is the user's to finish, not a failure."""
+    from contextlib import contextmanager
+
+    class FakePage:
+        url = "https://www.linkedin.com/checkpoint/lg/login-restriction"
+        visited = []
+
+        def goto(self, url, **_):
+            self.visited.append(url)
+            if url == linkedin.HOME_URL:  # the login page redirects to the check until the user passes it
+                self.url = url
+
+        def wait_for_timeout(self, _ms):
+            pass
+
+    class FakeContext:
+        pages = [FakePage()]
+
+        def clear_cookies(self, **_):
+            pass
+
+    @contextmanager
+    def fake_browser(**_):
+        yield FakeContext()
+
+    checks = iter([False, False, True])
+    monkeypatch.setattr(linkedin, "open_browser", fake_browser)
+    monkeypatch.setattr(linkedin, "is_signed_in", lambda _context: next(checks))
+    monkeypatch.setattr(linkedin, "check_page", lambda _page: None)
+    linkedin.sign_in()
+    assert FakePage.visited[-1] == linkedin.HOME_URL
