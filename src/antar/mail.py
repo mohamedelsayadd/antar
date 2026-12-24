@@ -27,20 +27,23 @@ class DeliveryUnknown(Exception):
     """The connection broke while sending; sending again could duplicate the email."""
 
 
-def _connect() -> smtplib.SMTP_SSL:
-    secrets = config.load_secrets()
+def _connect(address: str = "", password: str = "") -> smtplib.SMTP_SSL:
+    if not address:
+        secrets = config.load_secrets()
+        address, password = secrets.get("gmail_address", ""), secrets.get("gmail_app_password", "")
     server = smtplib.SMTP_SSL(HOST, PORT, timeout=TIMEOUT)
     try:
-        server.login(secrets.get("gmail_address", ""), secrets.get("gmail_app_password", ""))
+        server.login(address, password)
     except BaseException:
         server.close()
         raise
     return server
 
 
-def check_login() -> None:
+def check_login(address: str = "", password: str = "") -> None:
+    """Check the given login, or the saved one."""
     try:
-        _connect().close()
+        _connect(address, password).close()
     except smtplib.SMTPAuthenticationError as e:
         raise UserError("Gmail refused the address or app password.") from e
     except (OSError, smtplib.SMTPException) as e:

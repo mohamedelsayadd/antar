@@ -8,12 +8,16 @@ import uuid
 from antar import config
 from antar.config import UserError
 
+STEPS = ("profile", "cv", "llm", "search", "gmail", "linkedin", "settings", "schedule")
+
 logger = logging.getLogger("antar")
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="antar", description="Finds LinkedIn hiring posts and applies by email.")
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
+    setup = commands.add_parser("setup", help="set up Antar, or change one step")
+    setup.add_argument("step", nargs="?", choices=STEPS)
     commands.add_parser("run", help="search and apply once, now")
     commands.add_parser("status", help="show the last run and the health of each login")
     login = commands.add_parser("login", help="sign in again")
@@ -22,6 +26,13 @@ def build_parser() -> argparse.ArgumentParser:
     switch.add_argument("state", choices=["on", "off"])
     commands.add_parser("tick", help="do what is due now (started by the schedule)")
     return parser
+
+
+def setup(step: str | None) -> None:
+    from antar import wizard
+
+    with config.lock():
+        wizard.setup(config.load(), step)
 
 
 def run() -> None:
@@ -47,6 +58,8 @@ def main(argv: list[str] | None = None) -> int:
     config.setup_logging(uuid.uuid4().hex[:8])
     try:
         match args.command:
+            case "setup":
+                setup(args.step)
             case "run":
                 run()
             case "status":
@@ -67,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     except UserError as e:
         print(e, file=sys.stderr)
         return 1
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, EOFError):
         print("\nStopped.", file=sys.stderr)
         return 130
     except Exception:

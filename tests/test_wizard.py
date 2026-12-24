@@ -60,3 +60,156 @@ def test_refused_claude_key(cfg, answers, monkeypatch):
     with pytest.raises(config.UserError, match="refused the key"):
         wizard.login_llm(cfg, "claude", choose_model=False)
     assert config.load_secrets() == {}
+
+
+def pdf(text: str) -> bytes:
+    """A minimal one-page PDF."""
+    stream = "BT /F1 12 Tf 50 700 Td " + " ".join(f"({line}) Tj 0 -20 Td" for line in text.splitlines()) + " ET"
+    objects = [
+        "<< /Type /Catalog /Pages 2 0 R >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R"
+        " /Resources << /Font << /F1 << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>",
+        f"<< /Length {len(stream)} >>\nstream\n{stream}\nendstream",
+    ]
+    output, offsets = "%PDF-1.4\n", []
+    for number, body in enumerate(objects, 1):
+        offsets.append(len(output))
+        output += f"{number} 0 obj\n{body}\nendobj\n"
+    table = "".join(f"{offset:010d} 00000 n \n" for offset in offsets)
+    end = f"trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n{len(output)}\n%%EOF\n"
+    return f"{output}xref\n0 5\n0000000000 65535 f \n{table}{end}".encode()
+
+
+CV_TEXT = (
+    "Sara Ali\nNationality: Egyptian\nAI Engineer at Nile Labs since 2024\n"
+    "Built RAG services with FastAPI and PostgreSQL for three large customers in Cairo and Giza"
+)
+
+
+@pytest.fixture
+def world(home, providers, site, use_smtp, tmp_path, monkeypatch):
+    """Everything outside the wizard is fake."""
+    from types import SimpleNamespace
+
+    from antar import linkedin, prefill, schedule
+
+    (tmp_path / "my cv.pdf").write_bytes(pdf(CV_TEXT))
+    state = SimpleNamespace(cv=str(tmp_path / "my cv.pdf"), smtp=use_smtp(), site=site, schedule=[])
+    state.found = {"nationality": "Egyptian", "years_experience": 2.0, "current_company": "Nile Labs"}
+    site.results = {
+        'hiring "AI Engineer"': [("Mona", "AI Engineer in Cairo")],
+        'hiring "ML Engineer"': [("Omar", "ML Engineer in Cairo")],
+    }
+    config.save_secrets(gmail_address="", gmail_app_password="")
+    monkeypatch.setattr(linkedin, "install_browser", lambda: None)
+    monkeypatch.setattr(linkedin, "sign_in", lambda: None)
+    monkeypatch.setattr(prefill, "extract", lambda cfg, cv: dict(state.found))
+    monkeypatch.setattr(schedule, "turn_on", lambda: state.schedule.append("on"))
+    monkeypatch.setattr(schedule, "turn_off", lambda: state.schedule.append("off"))
+    return state
+
+
+PERSON = ["Sara Ali", "sara@example.com", "+20 100 000 0000", "Cairo", "Egypt"]
+
+
+def test_quick_setup_asks_only_what_is_needed(world, answers, capsys):
+    asked = answers("yes", "1", *PERSON, world.cv, "AI Engineer", "1", "", "sara@gmail.com", "abcd efgh")
+    wizard.setup(config.load(), None)
+    assert len(asked) == 13
+    cfg = config.load()
+    assert config.problems(cfg) == []
+    assert (cfg.countries, cfg.remote, cfg.excluded_countries) == (["Egypt"], True, [])
+    assert cfg.queries == ['hiring "AI Engineer"', 'hiring "AI Engineer" Egypt', 'hiring "AI Engineer" remote']
+    assert (cfg.llm_model, cfg.years_experience, cfg.current_company) == ("gpt-a", 2.0, "Nile Labs")
+    assert config.load_secrets()["gmail_app_password"] == "abcdefgh"
+    assert [m["Subject"] for m in world.smtp.sent] == ["Antar: test email"] and world.schedule == ["on"]
+    assert "Built RAG services" in (config.HOME / "cv.txt").read_text()
+    output = capsys.readouterr().out
+    assert "your CV seems to show: nationality" in output and "estimated" in output and "The search works." in output
+    assert "abcd" not in output
+
+
+def test_years_are_asked_only_if_the_cv_does_not_show_them(world, answers):
+    world.found = {}
+    answers("yes", "1", *PERSON, world.cv, "AI Engineer", "1", "many", "1.5", "sara@gmail.com", "pw")
+    wizard.setup(config.load(), None)
+    assert config.load().years_experience == 1.5
+
+
+def test_running_again_keeps_everything_with_enter(world, answers):
+    answers("yes", "1", *PERSON, world.cv, "AI Engineer", "1", "", "sara@gmail.com", "pw")
+    wizard.setup(config.load(), None)
+    before = config.load()
+    answers("", *[""] * 5, "", "", "", "", "", "")
+    wizard.setup(config.load(), None)
+    assert config.load() == before
+
+
+def test_new_titles_update_generated_queries_but_not_own_ones(world, answers):
+    answers("yes", "1", *PERSON, world.cv, "AI Engineer", "1", "", "sara@gmail.com", "pw")
+    wizard.setup(config.load(), None)
+    answers("", *[""] * 5, "", "ML Engineer", "", "", "", "")
+    wizard.setup(config.load(), None)
+    cfg = config.load()
+    assert cfg.queries[0] == 'hiring "ML Engineer"'
+    cfg.queries = ["my own search"]
+    answers("", *[""] * 5, "", "Data Engineer", "", "", "", "")
+    wizard.setup(cfg, None)
+    assert config.load().queries == ["my own search"]
+
+
+def test_full_setup_asks_everything(world, answers):
+    fields = ["", "", "1999-03-12", *[""] * 11]  # 14 profile fields; years keep the estimate
+    answers(
+        "yes", "2", *PERSON, world.cv, "AI Engineer", "2", "sk-key", "1", *fields,
+        "Egypt, UAE", "n", "India", "25,000 EGP", "40,000 EGP", "y", "", "-", "one more", "",
+        "sara@gmail.com", "pw", "10", "1", "9-18", "21:00", "", "n",
+    )  # fmt: skip
+    wizard.setup(config.load(), None)
+    cfg = config.load()
+    assert (cfg.llm_provider, cfg.llm_model, cfg.date_of_birth) == ("claude", "claude-opus-x", "1999-03-12")
+    assert (cfg.countries, cfg.remote, cfg.excluded_countries) == (["Egypt", "UAE"], False, ["India"])
+    assert (cfg.current_salary, cfg.expected_salary) == ("25,000 EGP", "40,000 EGP")
+    assert cfg.queries == ['hiring "AI Engineer"', "one more"]
+    assert (cfg.max_emails_per_day, cfg.max_pages, cfg.active_hours, cfg.report_time) == (10, 1, [9, 18], "21:00")
+    assert cfg.headless is False and world.schedule == ["off"] and config.problems(cfg) == []
+
+
+def test_risks_must_be_accepted(world, answers):
+    answers("y")
+    with pytest.raises(config.UserError, match="stopped"):
+        wizard.setup(config.load(), None)
+    assert not (config.HOME / "config.json").exists()
+
+
+def test_bad_cv_files(world, answers, tmp_path, capsys):
+    (tmp_path / "scan.pdf").write_bytes(pdf("x"))
+    (tmp_path / "word.pdf").write_bytes(b"not a pdf")
+    answers(str(tmp_path / "none.pdf"), str(tmp_path / "scan.pdf"), str(tmp_path / "word.pdf"), f"'{world.cv}'")
+    wizard.read_cv()
+    output = capsys.readouterr().out
+    assert "Cannot read" in output and "probably a scan" in output and "not a readable PDF" in output
+    assert (config.HOME / "cv.pdf").read_bytes() == pdf(CV_TEXT)
+
+
+def test_wrong_app_password_is_asked_again(cfg, answers, use_smtp, monkeypatch, capsys):
+    import smtplib
+
+    fake = use_smtp()
+    monkeypatch.setattr(fake, "login", lambda user, password: password == "right" or _refuse(smtplib))
+    answers("", "wrong", "", "right")
+    wizard.gmail_step(cfg)
+    assert "refused" in capsys.readouterr().out and config.load_secrets()["gmail_app_password"] == "right"
+
+
+def _refuse(smtplib):
+    raise smtplib.SMTPAuthenticationError(535, b"no")
+
+
+def test_blocked_test_search(world, cfg, answers):
+    from antar import linkedin
+
+    world.site.results = dict.fromkeys(cfg.queries, linkedin.Blocked("check"))
+    with pytest.raises(config.UserError, match="did not allow"):
+        wizard.linkedin_step(cfg)
