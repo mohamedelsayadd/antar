@@ -45,12 +45,11 @@ def run() -> None:
 def login(service: str) -> None:
     from antar import wizard
 
-    cfg = config.load()
     with config.lock():
         if service == "linkedin":
             wizard.login_linkedin()
         else:
-            wizard.login_llm(cfg, service, choose_model=True)
+            wizard.login_llm(config.load(), service, choose_model=True)
 
 
 def main(argv: list[str] | None = None) -> int:
