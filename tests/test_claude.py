@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import json
+import os
 import time
 from collections import Counter
 from urllib.parse import parse_qs, urlsplit
@@ -138,7 +139,8 @@ def test_oauth_sign_in_pkce_and_exchange(oauth):
     assert body["grant_type"] == "authorization_code" and body["code"] == "auth-code"
     assert body["state"] == query["state"] and body["redirect_uri"] == claude.REDIRECT_URI
     assert claude.is_oauth() and claude.access_token() == "oat-access1"
-    assert ((config.HOME / "secrets.json").stat().st_mode & 0o777) == 0o600
+    if os.name != "nt":  # POSIX permissions
+        assert ((config.HOME / "secrets.json").stat().st_mode & 0o777) == 0o600
     assert claude.list_models() == ["claude-sonnet-4-6", "claude-haiku-4-5"]
 
 
