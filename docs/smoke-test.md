@@ -1,0 +1,48 @@
+# Smoke test
+
+Live checks that need real accounts. The automated tests use fakes only, so **none of this has been tried yet**. Do checks 1–6 in order; stop at the first failure and look at `~/.antar/antar.log`.
+
+Do not test near another scheduled LinkedIn search on the same account.
+
+## Before you start
+
+```sh
+uv build
+uv tool install dist/antar_agent-0.1.0-py3-none-any.whl
+```
+
+## Checks
+
+| # | Do | Expect |
+|---|---|---|
+| 1 | **ChatGPT:** `antar setup`, Quick Setup, choose ChatGPT | The browser shows "Antar"; after approval the terminal lists `Connected. Using <model>` and then your CV fields. This proves sign-in, model list and a plain call |
+| 2 | **Gmail:** enter a wrong app password, then the right one | The wrong one is refused at once; then a test email arrives |
+| 3 | **LinkedIn:** sign in inside the window that opens | The window closes, one test search runs, and the terminal says `The search works.` |
+| 4 | Turn the schedule off for now: `antar schedule off` | `The schedule is off.` |
+| 5 | **ChatGPT tool call and one real run:** see below | Matches the steps below |
+| 6 | **Claude:** `antar login claude` with an Anthropic API key, then `antar run` | `Connected. Using claude-…`; the run finishes without a warning. This proves the Claude tool call. Go back with `antar login chatgpt` |
+
+### Check 5: one real run
+
+This can email real employers. To limit it:
+
+1. In `~/.antar/config.json` set `"max_emails_per_day": 1`, `"max_pages": 1`, and `queries` to one query.
+2. Ask a friend to publish a post that matches that query and contains an email address you own (not the Gmail address Antar sends from).
+3. `antar run`
+4. Check the email: correct facts, right language, CV attached, signature.
+5. `antar status` shows the run and its tokens. An empty run should use about 1,000 input tokens and one LLM call; note the real number.
+6. `antar run` again. No second email arrives at that address.
+7. Restore the settings.
+
+If a real post uses up the one email first, the friend's post waits as "pending". Set the limit to 2 and run again.
+
+**If ChatGPT rejects the request** (HTTP 400 in the log), LangChain does not fit the endpoint. The fallback is a small custom chat model over httpx that converts messages and tools and parses the stream.
+
+## Before a public release
+
+- [ ] **Decisions:** save 20 real posts with personal data removed, write down the decision you expect for each, and compare with what Antar decides.
+- [ ] **Sleep:** sleep the laptop across two full hours. Exactly one run happens after waking.
+- [ ] **Late report:** switch off over the report time. The report arrives after the next start.
+- [ ] **Revoked access:** disconnect Antar in ChatGPT's settings. One email says to run `antar setup llm`, and it is not repeated.
+- [ ] **Each OS:** `antar schedule on` on Linux, macOS and Windows. On Windows also check battery power, a non-admin user, and that no console window appears. On Linux check that the timer can open the browser.
+- [ ] **Time:** Quick Setup on a clean computer takes under 15 minutes, including downloads.

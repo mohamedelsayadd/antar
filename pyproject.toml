@@ -1,0 +1,44 @@
+[project]
+name = "antar-agent"
+version = "0.1.0"
+description = "Self-hosted agent that finds LinkedIn hiring posts and applies by email"
+readme = "README.md"
+requires-python = ">=3.12"
+license = "MIT AND Apache-2.0"
+license-files = ["LICENSE", "LICENSE-APACHE", "NOTICE"]
+authors = [{ name = "Mohamed Elsayad" }]
+dependencies = [
+    "deepagents==0.7.56",
+    "httpx>=0.29.0",
+    "langchain-anthropic==1.9.3",
+    "langchain-openai==1.8.11",
+    "patchright>=1.64.4",
+    "pyjwt[crypto]>=2.15.1",
+    "pypdf>=7.4.2",
+]
+
+[project.scripts]
+antar = "antar.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.11,<0.12"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "antar"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
