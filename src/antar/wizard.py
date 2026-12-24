@@ -58,6 +58,8 @@ def login_llm(cfg: Config, provider: str, choose_model: bool) -> None:
         raise UserError(f"The test call to {model} failed: {_reason(e)}") from e
     cfg.llm_provider, cfg.llm_model = provider, model
     config.save(cfg)
+    with db.connect() as conn:
+        db.set_state(conn, "llm", "ok")
     print(f"Connected. Using {model}.")
 
 
