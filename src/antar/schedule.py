@@ -122,7 +122,9 @@ def _call(*arguments: str) -> None:
         manual = subprocess.list2cmdline(command())
         raise UserError(
             f"The schedule could not be changed: {detail}\n"
-            f"You can start this command every {MINUTES} minutes yourself:\n  {manual}"
+            f"You can start this command every {MINUTES} minutes yourself:\n  {manual}",
+            "schedule_failed",
+            manual,
         ) from e
 
 
@@ -154,6 +156,7 @@ def tick(cfg: Config) -> None:
             logger.info("A run is due; waiting %.0f s", delay)
             time.sleep(delay)
             with config.lock():
+                cfg = config.load()  # settings may have changed during the wait
                 if _run_is_due(cfg):  # a manual run may have come first
                     _scheduled_run(cfg)
         with config.lock(), db.connect() as conn:
