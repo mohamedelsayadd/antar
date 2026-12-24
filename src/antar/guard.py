@@ -70,7 +70,7 @@ _STATES = {
 }  # fmt: skip
 
 
-def _plain(text: str) -> str:
+def plain(text: str) -> str:
     """Words only, so quotes match whatever their spacing, case or punctuation."""
     return f" {re.sub(r'[\W_]+', ' ', text.translate(_ARABIC).casefold()).strip()} "
 
@@ -90,7 +90,7 @@ def _has_salary_figure(text: str, salary: str) -> bool:
     return bool(figures & _numbers(text))
 
 
-def _has_date(text: str, iso_date: str) -> bool:
+def has_date(text: str, iso_date: str) -> bool:
     try:
         day = date.fromisoformat(iso_date)
     except ValueError:
@@ -103,9 +103,9 @@ def _has_date(text: str, iso_date: str) -> bool:
 
 
 def _has_address(text: str, cfg: Config) -> bool:
-    public = {_plain(cfg.city), _plain(cfg.country)}
-    parts = {_plain(part) for part in re.split(r"[,\n]", cfg.address) if len(part.strip()) > 3} - public
-    return any(part in _plain(text) for part in parts)
+    public = {plain(cfg.city), plain(cfg.country)}
+    parts = {plain(part) for part in re.split(r"[,\n]", cfg.address) if len(part.strip()) > 3} - public
+    return any(part in plain(text) for part in parts)
 
 
 def _has_value(field: str, text: str, cfg: Config) -> bool:
@@ -113,9 +113,9 @@ def _has_value(field: str, text: str, cfg: Config) -> bool:
         case "address":
             return _has_address(text, cfg)
         case "nationality":
-            return bool(cfg.nationality) and _plain(cfg.nationality) in _plain(text)
+            return bool(cfg.nationality) and plain(cfg.nationality) in plain(text)
         case "date_of_birth":
-            return _has_date(text, cfg.date_of_birth)
+            return has_date(text, cfg.date_of_birth)
         case _:
             return _has_salary_figure(text, getattr(cfg, field))
 
@@ -134,7 +134,7 @@ def visible_cv(cfg: Config, cv: str) -> str:
     """The CV without the lines that state a private field."""
 
     def is_private(line: str) -> bool:
-        if private_fields(line) or _plain(line) == _plain(cfg.nationality):
+        if private_fields(line) or plain(line) == plain(cfg.nationality):
             return True
         fields = ("address", "date_of_birth", "expected_salary", "current_salary")
         return any(_has_value(field, line, cfg) for field in fields)
@@ -162,7 +162,7 @@ def problems(cfg: Config, cv: str, post: str, subject: str, body: str, evidence:
     quotes = [quote for quote in evidence if quote.strip()]
     if not quotes:
         found.append("evidence needs at least one exact quote from the profile or CV")
-    found += [f"evidence is not in the profile or CV: {q!r}" for q in quotes if _plain(q) not in _plain(source)]
+    found += [f"evidence is not in the profile or CV: {q!r}" for q in quotes if plain(q) not in plain(source)]
     if unknown := _numbers(text) - _numbers(source):
         found.append(f"numbers that are not in the profile or CV: {', '.join(f'{n:g}' for n in sorted(unknown))}")
     contacts = [match.rstrip(".,;:!?)»\"'") for match in EMAIL.findall(text) + _URL.findall(EMAIL.sub(" ", text))]
