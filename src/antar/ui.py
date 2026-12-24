@@ -406,7 +406,7 @@ def serve(port: int) -> None:
     port = server.getsockname()[1]
     token = secrets.token_urlsafe(32)
     url = f"http://127.0.0.1:{port}/?token={token}"
-    print(f"Antar is open in your browser. If not, use this link:\n{url}\nPress Ctrl+C to stop.")
+    print(f"Antar is open in your browser. If not, use this link:\n{url}\nPress Ctrl+C to stop.", flush=True)
     webbrowser.open(url)
     # The access log would contain the token.
     settings = uvicorn.Config(create_app(port, token, static), access_log=False, log_config=None)

@@ -62,6 +62,7 @@ def main(argv: list[str] | None = None) -> int:
             case "setup":
                 setup(args.step)
             case "ui":
+                print("Starting Antar...", flush=True)  # loading the agent takes a few seconds
                 from antar import ui
 
                 ui.serve(args.port)

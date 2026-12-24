@@ -13,15 +13,15 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-d4a017" alt="MIT"></a>
 </p>
 
-A self-hosted job-hunting agent for your terminal. Every hour it searches recent LinkedIn posts for jobs that fit you, and applies by email with your CV. Everything runs on your own computer.
+A self-hosted job-hunting agent for your own computer, with a local web page in English and Arabic. Every hour it searches recent LinkedIn posts for jobs that fit you, and applies by email with your CV. Everything runs on your own computer.
 
-**It does:** search posts with your own queries, skip what does not fit, write a short email in the post's language, send it from your Gmail, and email you a daily report with links to jobs you must apply to yourself.
+**It does:** search posts with your own queries, skip what does not fit, write a short email in the post's language, show it to you for approval, send it from your Gmail, and email you a daily report with links to jobs you must apply to yourself.
 
 **It never does:** apply on LinkedIn, send LinkedIn messages, solve a captcha, email the same address twice, or mention your current salary.
 
 > [!WARNING]
 > - Automation breaks LinkedIn's terms of service. **Your account may be restricted.** Antar reads slowly and stops at the first warning, but nothing is guaranteed.
-> - **An AI sends emails in your name without asking you first.** Code checks every email, but mistakes are possible and an email cannot be recalled.
+> - **An AI writes emails in your name.** New installs ask you before each one is sent. If you choose automatic applying, they leave without asking you. Code checks every email, but mistakes are possible and an email cannot be recalled.
 > - Using a Claude Pro or Max subscription in third-party apps breaks Anthropic's terms of service. **Your Claude account may be restricted or closed.** Use ChatGPT or an Anthropic API key if you do not want that risk.
 
 ## Requirements
@@ -39,18 +39,32 @@ A self-hosted job-hunting agent for your terminal. Every hour it searches recent
 
 ```sh
 uv tool install antar-agent
-antar setup
+antar ui
 ```
+
+Your browser opens a page on your own computer that guides you through the setup. Prefer the terminal? Use `antar setup`; both share the same settings.
 
 - **Quick Setup** asks only what is needed, fills the rest from your CV, and turns on the hourly search.
 - **Full Setup** also asks for salaries, excluded countries, queries, model, limits and hours.
 
-Run `antar setup` again at any time; Enter keeps the current value.
+Everything can be changed later under Settings on the page, or with `antar setup`, where Enter keeps the current value.
+
+## Approving applications
+
+By default Antar **asks before applying**. Each email it writes waits on the dashboard (`antar ui`), where you can edit, approve or reject it. Edited text passes the same checks. Emails you do not decide within 3 days expire, and approved emails over the daily limit leave the next day. The daily report says how many are waiting.
+
+The dashboard also shows the emails that were sent, and the posts you must apply to yourself. The hourly search runs whether or not the page is open.
+
+You can switch to **automatic applying** in Settings. Emails that already wait still need your approval. If you upgrade from v0.1, applying stays automatic until you change it.
+
+**Notes to Antar** (in Settings) are free text such as "skip jobs that need relocation". The AI follows them as best it can; they never override the limits.
+
 
 ## Commands
 
 | Command | What it does |
 |---|---|
+| `antar ui [--port N]` | Setup, settings and approvals in your browser. Runs until you press Ctrl+C |
 | `antar setup [step]` | Everything, or one step: `profile`, `cv`, `llm`, `search`, `gmail`, `linkedin`, `settings`, `schedule` |
 | `antar run` | Search and apply once, now |
 | `antar status` | Last run, today's numbers, health of each login |
@@ -63,6 +77,8 @@ Run `antar setup` again at any time; Enter keeps the current value.
 
 | Key | Default | Meaning |
 |---|---|---|
+| `ask_before_applying` | `true` for new installs | `false` sends without asking you |
+| `notes` | empty | Guidance for the AI, at most 2,000 characters |
 | `queries` | 3 generated | LinkedIn searches. Nothing else is ever searched |
 | `max_queries` | 5 | Most queries allowed |
 | `max_pages` | 2 | Result pages per query |
@@ -86,8 +102,9 @@ Raising `max_queries`, `max_pages` or the number of runs raises the risk for you
 
 - Everything is stored in `~/.antar/`, readable only by you. Passwords and tokens are in `secrets.json` in plain text. Antar has no server and no telemetry.
 - Antar contacts only LinkedIn, Gmail and the AI provider you chose.
+- The web page is reachable only from your own computer, and only with the link that `antar ui` opens. It never shows saved passwords or keys.
 - **Setup** sends your whole CV text to the AI provider, to fill your profile.
-- **Runs** send the posts, your profile and your CV text. Address, nationality, date of birth and expected salary are left out, and added only for a post that asks for them. Your current salary is never put in these requests or in an email.
+- **Runs** send the posts, your profile, your notes and your CV text. Address, nationality, date of birth and expected salary are left out, and added only for a post that asks for them. Your current salary is never put in these requests or in an email.
 - **Your CV file is attached as it is.** Anything printed in it reaches every employer.
 
 ## AI usage
@@ -101,6 +118,8 @@ If the plan's limit is reached or the login expires, Antar cannot search, so pos
 - `antar status` shows what is wrong and which command fixes it. Details are in `~/.antar/antar.log`.
 - **"No posts recognised":** set LinkedIn's language to English.
 - **LinkedIn shows a security check:** Antar stops for 24 hours. Open LinkedIn in your normal browser and finish the check there.
+- **"Antar is busy" on the page:** a search is running. Try again in a moment.
+- **Going back to v0.1:** it does not know approvals and would send waiting emails. Reject them first.
 - **The schedule does not start:** Antar prints a command that you can run every 15 minutes with any scheduler.
 
 **Uninstall:** `antar schedule off`, then `uv tool uninstall antar-agent`, and delete `~/.antar`.
@@ -112,6 +131,14 @@ uv sync
 uv run patchright install --no-shell chromium
 uv run pytest -q
 uv run ruff check
+```
+
+The web page is in `web/` and needs Node 24 (`web/.nvmrc`). It is built into `src/antar/ui_static/`, which is not in git but is part of the released package:
+
+```sh
+npm --prefix web ci
+npm --prefix web test
+npm --prefix web run build   # add "-- --watch" while working, and refresh the page of `antar ui`
 ```
 
 Tests use fake services only. Checks with real accounts are in [docs/smoke-test.md](docs/smoke-test.md).

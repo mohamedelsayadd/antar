@@ -20,7 +20,8 @@ CLAUDE_KEY_HELP = (
 )
 RISKS = """Before you start:
 - Automation breaks LinkedIn's terms of service. LinkedIn may restrict or close your account.
-- An AI writes and sends application emails from your Gmail WITHOUT asking you first. It can make mistakes.
+- An AI writes the application emails that leave from your Gmail. It can make mistakes. New installs ask you
+  before sending (antar ui); if you turn that off, emails leave WITHOUT asking you first.
 - Your profile, CV text and the posts found are sent to the LLM provider you choose.
 - Your CV file is attached to applications as it is."""
 GMAIL_HELP = """Antar sends email with a Gmail app password, not your normal password.
