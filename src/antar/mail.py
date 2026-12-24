@@ -128,13 +128,16 @@ def report(conn: sqlite3.Connection, now: datetime) -> str:
     sections = [
         ("Applied", [f"{job(r)} -> {r['recipient']}" for r in by_status.get("applied", [])]),
         ("Apply yourself", [f"{job(r)} ({r['reason']})\n    {link(r)}" for r in by_status.get("link", [])]),
-        ("Waiting to be sent", [f"{job(r)} -> {r['to_email']}" for r in by_status.get("pending", [])]),
+        ("Waiting to be sent", [
+            f"{job(r)} -> {r['to_email']}" for r in by_status.get("pending", []) if r["approval"] != "waiting"]),
         ("Please check: may not have arrived", [
             f"{job(r)} -> {r['recipient']} ({r['reason']})" for r in by_status.get("failed", [])]),
         ("Warnings", [*session_warnings(conn, now), *usage["warnings"]]),
     ]  # fmt: skip
     counts = ", ".join(f"{len(by_status.get(s, []))} {s}" for s in ("applied", "link", "pending", "skipped", "failed"))
     lines = [f"Since {datetime.fromisoformat(since).astimezone():%d %b %H:%M}: {len(rows)} posts ({counts})."]
+    if waiting := db.waiting(conn):
+        lines += ["", f"{waiting} applications waiting for your approval — open Antar (`antar ui`) to review."]
     for title, items in sections:
         if items:
             lines += ["", f"{title}:", *(f"  - {item}" for item in items)]

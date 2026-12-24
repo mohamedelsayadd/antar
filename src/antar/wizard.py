@@ -177,6 +177,8 @@ def setup(cfg: Config, step: str | None) -> None:
         settings_step(cfg)
         config.save(cfg)
     schedule_step(ask_first=full)
+    if cfg.ask_before_applying:
+        print("\nAntar asks before it applies. Read and approve the emails with: antar ui")
     print("\nAntar is ready. Try it now with: antar run")
 
 

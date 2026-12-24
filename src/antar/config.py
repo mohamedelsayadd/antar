@@ -89,9 +89,14 @@ class Config:
     llm_model: str = ""
     headless: bool = False
     accepted_risks: bool = False
+    ask_before_applying: bool = False  # new installs ask, see load(); configs from before this key stay automatic
+    notes: str = ""  # guidance for the agent, never a hard limit
 
 
 REQUIRED = ("name", "email", "phone", "city", "country", "job_titles", "queries", "llm_model")
+
+
+MAX_NOTES = 2_000
 
 
 def _is_range(value: object, low: float, high: float) -> bool:
@@ -129,6 +134,8 @@ def errors(cfg: Config) -> dict[str, str]:
         found["active_hours"] = "active_hours must be two hours between 0 and 23, first one smaller"
     if not _is_range(cfg.query_sleep_seconds, 0, 600):
         found["query_sleep_seconds"] = "query_sleep_seconds must be two numbers, first one smaller"
+    if len(cfg.notes) > MAX_NOTES:
+        found["notes"] = f"notes must not be longer than {MAX_NOTES} characters"
     minimums = {
         "max_queries": 1, "max_pages": 1, "agent_batch_size": 1, "agent_max_calls": 1, "post_max_chars": 1,
         "jitter_minutes": 0, "cooldown_hours": 0, "max_emails_per_day": 0, "pending_max_days": 1,
@@ -144,7 +151,7 @@ def errors(cfg: Config) -> dict[str, str]:
 def load() -> Config:
     path = HOME / "config.json"
     if not path.exists():
-        return Config()
+        return Config(ask_before_applying=True)
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as e:

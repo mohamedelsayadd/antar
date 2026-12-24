@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS posts (
   email_body TEXT NOT NULL DEFAULT '',
   found_at   TEXT NOT NULL,
   updated_at TEXT NOT NULL,
-  sent_at    TEXT
+  sent_at    TEXT,
+  approval   TEXT NOT NULL DEFAULT ''   -- of a pending draft: waiting|approved, or '' if none is needed
 );
 CREATE TABLE IF NOT EXISTS state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
@@ -46,11 +47,25 @@ def connect() -> Iterator[sqlite3.Connection]:
     try:
         conn.row_factory = sqlite3.Row
         conn.executescript(SCHEMA)
+        _add_approval(conn)
         if is_new:
             path.chmod(0o600)
         yield conn
     finally:
         conn.close()
+
+
+def _add_approval(conn: sqlite3.Connection) -> None:
+    """Databases from before v0.3 lack this column."""
+
+    def is_missing() -> bool:
+        return "approval" not in {row["name"] for row in conn.execute("PRAGMA table_info(posts)")}
+
+    if is_missing():
+        conn.execute("BEGIN IMMEDIATE")
+        if is_missing():  # another process may have been faster
+            conn.execute("ALTER TABLE posts ADD COLUMN approval TEXT NOT NULL DEFAULT ''")
+        conn.execute("COMMIT")
 
 
 def get_state(conn: sqlite3.Connection, key: str) -> str:
@@ -88,6 +103,12 @@ def update_post(conn: sqlite3.Connection, key: str, **values: str | None) -> Non
 def with_status(conn: sqlite3.Connection, status: str, limit: int = -1) -> list[sqlite3.Row]:
     query = "SELECT * FROM posts WHERE status = ? ORDER BY found_at, rowid LIMIT ?"
     return conn.execute(query, (status, limit)).fetchall()
+
+
+def waiting(conn: sqlite3.Connection) -> int:
+    """Drafts that the user has not decided yet."""
+    query = "SELECT count(*) FROM posts WHERE status = 'pending' AND approval = 'waiting'"
+    return conn.execute(query).fetchone()[0]
 
 
 def address_used(conn: sqlite3.Connection, address: str) -> bool:

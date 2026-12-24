@@ -22,13 +22,11 @@ SEARCH_HELP = (
     "Search LinkedIn posts from the last 24 hours. `queries` are numbers from the QUERIES list; pass all of them in "
     "one call. Returns the candidate's profile and only new posts, or says there are none."
 )
-RECORD_HELP = (
-    "Record link or skip for posts. Call once with every post you will not email. Give a one-line reason."
-)
+RECORD_HELP = "Record link or skip for posts. Call once with every post you will not email. Give a one-line reason."
 SEND_HELP = (
     "Send one application email with the CV attached. `to` must be an address listed for that post. `evidence` holds "
     "an exact quote from the profile or CV for each claim in the body. Returns sent, queued, refused, or problems to "
-    "fix; you may fix and retry once."
+    "fix; you may fix and retry once. `reason` says in one line why the job fits."
 )
 
 logger = logging.getLogger(__name__)
@@ -73,6 +71,15 @@ def deliver(conn: sqlite3.Connection, cfg: Config, key: str, to: str, subject: s
     db.update_post(conn, key, status="applied", reason="")
     logger.info("Email for post %s sent", key)
     return "applied"
+
+
+def already_applied(conn: sqlite3.Connection, cfg: Config, to: str, company: str, role: str) -> str:
+    """Why this application would be a repetition, or an empty string."""
+    if db.address_used(conn, to):
+        return "already applied"
+    if db.applied_to_job(conn, company, role, cfg.same_job_days):
+        return "already applied to this job"
+    return ""
 
 
 def under_daily_cap(conn: sqlite3.Connection, cfg: Config) -> bool:
@@ -268,7 +275,15 @@ class Toolbox:
         return f"{saved} Refused, unknown or already decided: {refused}" if refused else saved
 
     def send_email(
-        self, post_id: str, to: str, role: str, company: str, subject: str, body: str, evidence: list[str]
+        self,
+        post_id: str,
+        to: str,
+        role: str,
+        company: str,
+        subject: str,
+        body: str,
+        evidence: list[str],
+        reason: str = "",
     ) -> str:
         with db.connect() as conn:
             row = self._open_post(conn, post_id)
@@ -278,10 +293,9 @@ class Toolbox:
             if to not in self._recipients(row):
                 return "Refused: `to` is not an address listed for this post."
             db.update_post(conn, post_id, role=role[:100], company=company[:100])
-            if db.address_used(conn, to):
-                return self._skip(conn, post_id, "already applied")
-            if db.applied_to_job(conn, company, role, self.cfg.same_job_days):
-                return self._skip(conn, post_id, "already applied to this job")
+            if repeated := already_applied(conn, self.cfg, to, company, role):
+                db.update_post(conn, post_id, status="skipped", reason=repeated)
+                return f"Skipped: {repeated}."
             if found := guard.problems(self.cfg, self.cv, row["body"], subject, body, evidence):
                 logger.info("Email for post %s refused by the guard: %d problems", post_id, len(found))
                 if post_id in self._rewrites:
@@ -290,6 +304,10 @@ class Toolbox:
                 self._rewrites.add(post_id)
                 return "Not sent. Fix these problems and retry once: " + "; ".join(found)
             db.update_post(conn, post_id, to_email=to, subject=subject, email_body=body)
+            if self.cfg.ask_before_applying:
+                db.update_post(conn, post_id, status="pending", approval="waiting", reason=reason[:200])
+                logger.info("Email for post %s waits for approval", post_id)
+                return "Saved. The user decides whether it is sent."
             if not under_daily_cap(conn, self.cfg):
                 db.update_post(conn, post_id, status="pending", reason="daily limit")
                 return "Queued: the daily limit is reached."
@@ -300,7 +318,3 @@ class Toolbox:
             "failed": "Delivery is unknown. Do not retry.",
             "skipped": "Skipped: already applied.",
         }[status]
-
-    def _skip(self, conn: sqlite3.Connection, post_id: str, reason: str) -> str:
-        db.update_post(conn, post_id, status="skipped", reason=reason)
-        return f"Skipped: {reason}."
