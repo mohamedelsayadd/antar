@@ -78,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
             case "login":
                 login(args.service)
     except UserError as e:
+        logger.warning("antar %s stopped: %s", args.command, e)
         print(e, file=sys.stderr)
         return 1
     except (KeyboardInterrupt, EOFError):

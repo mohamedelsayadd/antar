@@ -49,6 +49,13 @@ def test_empty_run_makes_exactly_one_llm_call_without_the_profile(cfg, site, smt
     assert summary == "nothing new; 100 input and 10 output tokens"
 
 
+def test_a_query_invented_by_the_model_is_refused_and_the_run_goes_on(cfg, site, smtp, use_openai):
+    fake = use_openai([call("search_linkedin", queries=["hiring CEO"])], [call("search_linkedin", queries=[7])], SEARCH)
+    job.run(cfg)
+    assert {query for query, _ in site.searched} == set(cfg.queries) and len(site.searched) == 3
+    assert len(fake.requests) == 3 and "Refused" in json.dumps(fake.requests[2])
+
+
 def test_forty_posts_use_one_search_and_three_batches(cfg, site, smtp, use_openai):
     site.results[QUERY] = many(40)
     fake = use_openai(SEARCH, skip_all, skip_all, skip_all)
