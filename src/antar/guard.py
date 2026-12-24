@@ -14,12 +14,25 @@ PROFILE_KEYS = (
     "job_titles", "countries", "remote", "excluded_countries",
 )  # fmt: skip
 
+MESSAGES = {
+    "empty": "the subject or body is empty",
+    "too_long": "the body is longer than {} characters",
+    "placeholder": "it contains a placeholder",
+    "no_evidence": "evidence needs at least one exact quote from the profile or CV",
+    "false_evidence": "evidence is not in the profile or CV: {}",
+    "numbers": "numbers that are not in the profile or CV: {}",
+    "contact": "a link or email address that is not in the profile or CV",
+    "address": "address is private: this post does not ask for it, or it is not set",
+    "nationality": "nationality is private: this post does not ask for it, or it is not set",
+    "date_of_birth": "date of birth is private: this post does not ask for it, or it is not set",
+    "expected_salary": "expected salary is private: this post does not ask for it, or it is not set",
+    "current_salary": "the current salary must never be mentioned",
+}
+
 _ARABIC = str.maketrans("٠١٢٣٤٥٦٧٨٩٬٫", "0123456789,.")
 _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
 _NUMBER_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
-_NUMBER = re.compile(
-    r"(?<!\w)(\d{1,3}(?:[., ]\d{3})+(?!\d)|\d+(?:\.\d+)?)(\s?(?:k\b|thousand\b|[أا]لف))?", re.I
-)
+_NUMBER = re.compile(r"(?<!\w)(\d{1,3}(?:[., ]\d{3})+(?!\d)|\d+(?:\.\d+)?)(\s?(?:k\b|thousand\b|[أا]لف))?", re.I)
 _YEARS_IN_WORDS = re.compile(rf"\b({'|'.join(_NUMBER_WORDS)})\b(?=\W+years?\b)", re.I)
 _URL = re.compile(
     r"(?:https?://|www\.)\S+|\b(?:[\w-]+\.)+(?:com|net|org|io|co|ai|me|dev|app|ly|info|biz|xyz|link|site|online|top|ru|cn)"
@@ -36,9 +49,7 @@ _ASKS = {
         r"|عنوان (?:السكن|المنزل)|عنوانك(?!\s*(?:ال)?(?:بريد|[إا]لكتروني))|(?:محل|مكان) (?:السكن|الإقامة|الاقامة)",
         re.I | re.M,
     ),
-    "nationality": re.compile(
-        r"(?<!any )(?<!all )(?<!of )\b(?:nationality|citizenship)\b|الجنسية|جنسيتك", re.I
-    ),
+    "nationality": re.compile(r"(?<!any )(?<!all )(?<!of )\b(?:nationality|citizenship)\b|الجنسية|جنسيتك", re.I),
     "date_of_birth": re.compile(r"\bdate of birth\b|\bbirth ?date\b|\bdob\b|تاريخ (?:الميلاد|ميلادك)", re.I),
     "expected_salary": re.compile(
         r"\b(?:expected|desired|target) (?:monthly |net |gross )?(?:salary|ctc|compensation|package)\b"
@@ -148,31 +159,37 @@ def requested(cfg: Config, post: str) -> dict[str, str]:
 
 
 def problems(cfg: Config, cv: str, post: str, subject: str, body: str, evidence: list[str]) -> list[str]:
-    """Why this email must not be sent; empty if it is fine."""
+    """Why this email must not be sent, in words for the model; empty if it is fine."""
+    return [MESSAGES[code].format(value) for code, value in find(cfg, cv, post, subject, body, evidence)]
+
+
+def find(cfg: Config, cv: str, post: str, subject: str, body: str, evidence: list[str] | None) -> list[tuple[str, str]]:
+    """Problems as (code, value). Text that a person reviewed needs no evidence: pass None."""
     text = f"{subject}\n{body}"
     allowed = requested(cfg, post)
     source = "\n".join([json.dumps(visible_profile(cfg), ensure_ascii=False), visible_cv(cfg, cv), *allowed.values()])
     found = []
     if not subject.strip() or not body.strip():
-        found.append("the subject or body is empty")
+        found.append(("empty", ""))
     if len(body) > MAX_BODY:
-        found.append(f"the body is longer than {MAX_BODY} characters")
+        found.append(("too_long", str(MAX_BODY)))
     if _PLACEHOLDER.search(text):
-        found.append("it contains a placeholder")
-    quotes = [quote for quote in evidence if quote.strip()]
-    if not quotes:
-        found.append("evidence needs at least one exact quote from the profile or CV")
-    found += [f"evidence is not in the profile or CV: {q!r}" for q in quotes if plain(q) not in plain(source)]
+        found.append(("placeholder", ""))
+    if evidence is not None:
+        quotes = [quote for quote in evidence if quote.strip()]
+        if not quotes:
+            found.append(("no_evidence", ""))
+        found += [("false_evidence", repr(quote)) for quote in quotes if plain(quote) not in plain(source)]
     if unknown := _numbers(text) - _numbers(source):
-        found.append(f"numbers that are not in the profile or CV: {', '.join(f'{n:g}' for n in sorted(unknown))}")
+        found.append(("numbers", ", ".join(f"{n:g}" for n in sorted(unknown))))
     contacts = [match.rstrip(".,;:!?)»\"'") for match in EMAIL.findall(text) + _URL.findall(EMAIL.sub(" ", text))]
     if any(re.sub(r"^https?://|^www\.", "", c.lower()).rstrip("/") not in source.lower() for c in contacts):
-        found.append("a link or email address that is not in the profile or CV")
+        found.append(("contact", ""))
     for field in _ASKS:
         if field not in allowed and (_STATES[field].search(text) or _has_value(field, text, cfg)):
-            found.append(f"{field.replace('_', ' ')} is private: this post does not ask for it, or it is not set")
+            found.append((field, ""))
     same_as_expected = _numbers(cfg.current_salary) == _numbers(cfg.expected_salary) and "expected_salary" in allowed
     figure = _has_salary_figure(text, cfg.current_salary) and not same_as_expected
     if figure or _STATES["current_salary"].search(text):
-        found.append("the current salary must never be mentioned")
+        found.append(("current_salary", ""))
     return found

@@ -45,9 +45,9 @@ def check_login(address: str = "", password: str = "") -> None:
     try:
         _connect(address, password).close()
     except smtplib.SMTPAuthenticationError as e:
-        raise UserError("Gmail refused the address or app password.") from e
+        raise UserError("Gmail refused the address or app password.", "gmail_refused") from e
     except (OSError, smtplib.SMTPException) as e:
-        raise UserError(f"Could not reach Gmail ({type(e).__name__}).") from e
+        raise UserError(f"Could not reach Gmail ({type(e).__name__}).", "gmail_unreachable") from e
 
 
 def send(message: EmailMessage) -> None:
