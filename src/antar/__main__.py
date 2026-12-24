@@ -18,6 +18,9 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("status", help="show the last run and the health of each login")
     login = commands.add_parser("login", help="sign in again")
     login.add_argument("service", choices=["chatgpt", "claude", "linkedin"])
+    switch = commands.add_parser("schedule", help="turn the hourly search on or off")
+    switch.add_argument("state", choices=["on", "off"])
+    commands.add_parser("tick", help="do what is due now (started by the schedule)")
     return parser
 
 
@@ -50,6 +53,15 @@ def main(argv: list[str] | None = None) -> int:
                 from antar import job
 
                 print(job.status(config.load()))
+            case "schedule":
+                from antar import schedule
+
+                schedule.turn_on() if args.state == "on" else schedule.turn_off()
+                print(f"The schedule is {args.state}.")
+            case "tick":
+                from antar import schedule
+
+                schedule.tick(config.load())
             case "login":
                 login(args.service)
     except UserError as e:

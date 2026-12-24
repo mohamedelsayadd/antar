@@ -7,7 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
-from antar import agent, chatgpt, claude, config, db, mail
+from antar import agent, chatgpt, claude, config, db, mail, schedule
 from antar.config import Config, ConfigError, UserError
 from antar.tools import Toolbox, add_alert, can_search, deliver, under_daily_cap
 
@@ -149,6 +149,7 @@ def status(cfg: Config) -> str:
         lines = [
             f"Last run:  {when}  {db.get_state(conn, 'last_run_summary')}".rstrip(),
             f"Today:     {', '.join(f'{r["n"]} {r["status"]}' for r in rows) or 'no posts'}",
+            f"Schedule:  {'on' if schedule.is_on() else 'off. Run: antar schedule on'}",
             f"LLM:       {cfg.llm_provider} {cfg.llm_model}: {_llm_health(cfg)}",
             f"Gmail:     {_gmail_health()}",
             f"LinkedIn:  {_linkedin_health(conn)}",
