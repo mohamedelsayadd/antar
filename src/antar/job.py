@@ -96,12 +96,18 @@ def _run_agent(conn: sqlite3.Connection, box: Toolbox, message: str, tokens: Cou
 
 
 def _refreshed(cfg: Config, kind: str, error: Exception) -> bool:
-    if kind != "expired" or cfg.llm_provider != "chatgpt" or isinstance(error, chatgpt.LoginExpired):
+    if kind != "expired" or isinstance(error, chatgpt.LoginExpired):
+        return False
+    if cfg.llm_provider == "chatgpt":
+        refresh = chatgpt.access_token
+    elif cfg.llm_provider == "claude" and claude.is_oauth():
+        refresh = claude.access_token
+    else:
         return False
     try:
-        chatgpt.access_token(force=True)
+        refresh(force=True)
     except Exception:
-        logger.exception("The ChatGPT token could not be refreshed")
+        logger.exception("The %s token could not be refreshed", cfg.llm_provider)
         return False
     return True
 
@@ -111,7 +117,10 @@ def _llm_failed(conn: sqlite3.Connection, box: Toolbox, kind: str, error: Except
         db.set_state(conn, "llm", "expired")
         add_alert(conn, "Your LLM login stopped working, so Antar cannot search or apply. Run: antar setup llm")
     elif kind == "limit":
-        place = "chatgpt.com/settings/usage" if box.cfg.llm_provider == "chatgpt" else "platform.claude.com"
+        if box.cfg.llm_provider == "chatgpt":
+            place = "chatgpt.com/settings/usage"
+        else:
+            place = "claude.ai/settings/usage" if claude.is_oauth() else "platform.claude.com"
         box.warnings.append(f"The LLM usage limit was reached, so some hours were not searched. See https://{place}")
     else:
         box.warnings.append(f"The LLM did not answer ({type(error).__name__}); Antar tries again every hour.")

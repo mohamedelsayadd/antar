@@ -74,6 +74,6 @@ def failure_kind(error: Exception) -> str:
         return "expired"
     if "subscription_sharing_invalid_user" in text:
         return "expired"
-    if "usage_limit_exceeded" in text or "credit balance is too low" in text:
+    if "usage_limit_exceeded" in text or "credit balance is too low" in text or "out of extra usage" in text:
         return "limit"
     return "other"

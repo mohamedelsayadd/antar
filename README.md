@@ -9,13 +9,15 @@ A self-hosted job-hunting agent for your terminal. Every hour it searches recent
 > [!WARNING]
 > - Automation breaks LinkedIn's terms of service. **Your account may be restricted.** Antar reads slowly and stops at the first warning, but nothing is guaranteed.
 > - **An AI sends emails in your name without asking you first.** Code checks every email, but mistakes are possible and an email cannot be recalled.
+> - Using a Claude Pro or Max subscription in third-party apps breaks Anthropic's terms of service. **Your Claude account may be restricted or closed.** Use ChatGPT or an Anthropic API key if you do not want that risk.
 
 ## Requirements
 
 - [uv](https://docs.astral.sh/uv/) and a desktop with a browser window (Linux, macOS or Windows)
 - An LLM login, one of:
-  - a ChatGPT plan that lets apps use it ("Sign in with ChatGPT"), or
-  - an Anthropic API key for Claude. It is billed per token, separately from a Claude Pro or Max subscription.
+  - a ChatGPT plan that lets apps use it ("Sign in with ChatGPT", default),
+  - a Claude Pro or Max subscription (sign in by pasting an authorization code; breaks Anthropic's terms and risks account restriction), or
+  - an Anthropic API key for Claude (billed per token, separately from a Claude Pro or Max subscription).
 - Gmail with 2-Step Verification and an [app password](https://myaccount.google.com/apppasswords)
 - A LinkedIn account with its language set to English
 - About 300 MB, plus Chromium (setup installs it)

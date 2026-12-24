@@ -27,6 +27,7 @@ def answers(monkeypatch):
 def providers(monkeypatch):
     monkeypatch.setattr(chatgpt, "sign_in", lambda: None)
     monkeypatch.setattr(chatgpt, "list_models", lambda: ["gpt-a", "gpt-b"])
+    monkeypatch.setattr(claude, "sign_in", lambda: None)
     monkeypatch.setattr(claude, "save_key", lambda key: config.save_secrets(anthropic_api_key=key))
     monkeypatch.setattr(claude, "list_models", lambda: ["claude-opus-x", "claude-haiku-x"])
     monkeypatch.setattr(agent, "ask", lambda cfg, system, text: "OK")
@@ -36,11 +37,31 @@ def test_login_switches_provider(cfg, providers, answers, capsys):
     answers("2")
     wizard.login_llm(cfg, "chatgpt", choose_model=True)
     assert (config.load().llm_provider, config.load().llm_model) == ("chatgpt", "gpt-b")
-    answers("sk-secret")
+    answers("2", "sk-secret")
     wizard.login_llm(cfg, "claude", choose_model=False)
     assert (config.load().llm_provider, config.load().llm_model) == ("claude", "claude-haiku-x")
     output = capsys.readouterr().out
     assert "billed per token" in output and "sk-secret" not in output
+
+
+def test_claude_subscription_default_and_warning_requires_yes(cfg, providers, answers, monkeypatch, capsys):
+    signed_in = []
+    monkeypatch.setattr(claude, "sign_in", lambda: signed_in.append(True))
+    answers("", "y")
+    with pytest.raises(config.UserError, match="stopped"):
+        wizard.login_llm(cfg, "claude", choose_model=False)
+    output = capsys.readouterr().out
+    assert "forbid" in output and "restricted" in output and signed_in == []
+
+    answers("", "yes")
+    wizard.login_llm(cfg, "claude", choose_model=False)
+    assert signed_in == [True]
+    assert (config.load().llm_provider, config.load().llm_model) == ("claude", "claude-haiku-x")
+
+
+def test_chatgpt_stays_overall_default_provider(answers):
+    answers("")
+    assert wizard.choose_provider(config.Config()) == "chatgpt"
 
 
 def test_failed_test_call_changes_nothing(cfg, providers, answers, monkeypatch):
@@ -56,7 +77,7 @@ def test_failed_test_call_changes_nothing(cfg, providers, answers, monkeypatch):
 def test_refused_claude_key(cfg, answers, monkeypatch):
     transport = httpx.MockTransport(lambda request: httpx.Response(401, json={}))
     monkeypatch.setattr(claude, "http", httpx.Client(transport=transport))
-    answers("bad")
+    answers("2", "bad")
     with pytest.raises(config.UserError, match="refused the key"):
         wizard.login_llm(cfg, "claude", choose_model=False)
     assert config.load_secrets() == {}
@@ -162,7 +183,7 @@ def test_new_titles_update_generated_queries_but_not_own_ones(world, answers):
 def test_full_setup_asks_everything(world, answers):
     fields = ["", "", "1999-03-12", *[""] * 11]  # 14 profile fields; years keep the estimate
     answers(
-        "yes", "2", *PERSON, world.cv, "AI Engineer", "2", "sk-key", "1", *fields,
+        "yes", "2", *PERSON, world.cv, "AI Engineer", "2", "2", "sk-key", "1", *fields,
         "Egypt, UAE", "n", "India", "25,000 EGP", "40,000 EGP", "y", "", "-", "one more", "",
         "sara@gmail.com", "pw", "10", "1", "9-18", "21:00", "", "n",
     )  # fmt: skip

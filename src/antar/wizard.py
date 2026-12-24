@@ -12,8 +12,14 @@ import httpx
 from antar import config, db, guard, mail, posts, schedule
 from antar.config import Config, UserError
 
+CLAUDE_SUBSCRIPTION = "Claude subscription (Pro/Max) — sign in"
+CLAUDE_API_KEY = "Anthropic API key"
+CLAUDE_SUBSCRIPTION_WARNING = (
+    "Warning: Anthropic's terms forbid using Claude subscriptions in third-party apps.\n"
+    "Your Claude account may be restricted or closed."
+)
 CLAUDE_KEY_HELP = (
-    "Claude uses an Anthropic API key from https://platform.claude.com/settings/keys\n"
+    "Claude API keys come from https://platform.claude.com/settings/keys\n"
     "It is billed per token, separately from any Claude Pro or Max subscription."
 )
 RISKS = """Before you start:
@@ -128,14 +134,23 @@ def login_llm(cfg: Config, provider: str, choose_model: bool) -> None:
     from antar import agent, chatgpt, claude
 
     if provider == "claude":
-        print(CLAUDE_KEY_HELP)
-        key = getpass("Anthropic API key (hidden): ").strip()
-        try:
-            claude.save_key(key)
-        except httpx.HTTPStatusError as e:
-            raise UserError(f"Anthropic refused the key (HTTP {e.response.status_code}).") from e
-        except httpx.InvalidURL as e:
-            raise UserError("That does not look like an API key.") from e
+        method = choose(
+            "How should Antar connect to Claude?", [CLAUDE_SUBSCRIPTION, CLAUDE_API_KEY], CLAUDE_SUBSCRIPTION
+        )
+        if method == CLAUDE_SUBSCRIPTION:
+            print(CLAUDE_SUBSCRIPTION_WARNING)
+            if input("Type yes to continue: ").strip().lower() != "yes":
+                raise UserError("Claude sign-in stopped.")
+            claude.sign_in()
+        else:
+            print(CLAUDE_KEY_HELP)
+            key = getpass("Anthropic API key (hidden): ").strip()
+            try:
+                claude.save_key(key)
+            except httpx.HTTPStatusError as e:
+                raise UserError(f"Anthropic refused the key (HTTP {e.response.status_code}).") from e
+            except httpx.InvalidURL as e:
+                raise UserError("That does not look like an API key.") from e
         models = claude.list_models()
         default = next((m for m in models if "haiku" in m), models[0] if models else "")
     else:
@@ -245,7 +260,7 @@ def accept_risks(cfg: Config) -> None:
 
 
 def choose_provider(cfg: Config) -> str:
-    names = {"ChatGPT (sign in with your plan)": "chatgpt", "Claude (Anthropic API key)": "claude"}
+    names = {"ChatGPT (sign in with your plan)": "chatgpt", "Claude (subscription or API key)": "claude"}
     current = next(name for name, provider in names.items() if provider == cfg.llm_provider)
     return names[choose("Which AI should Antar use?", list(names), current)]
 
