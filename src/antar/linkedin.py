@@ -207,9 +207,8 @@ def sign_in() -> None:
         try:
             page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=60_000)
             deadline = time.monotonic() + LOGIN_TIMEOUT
+            # A captcha or identity check may appear here; the user completes it in the window.
             while not is_signed_in(context):
-                if any("/login-restriction" in p.url for p in context.pages):
-                    raise config.UserError("LinkedIn has restricted this account. Antar cannot use it.")
                 if time.monotonic() > deadline:
                     raise config.UserError("LinkedIn sign-in timed out. Please try again.")
                 if not context.pages:
