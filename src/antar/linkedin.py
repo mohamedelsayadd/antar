@@ -1,0 +1,224 @@
+"""Read-only LinkedIn post search in the user's own signed-in browser.
+
+Modified from mcp-server-linkedin v4.33.0 (commit 8f12c5c), Copyright 2025-2026 Daniel Sticker,
+Apache License 2.0 (see LICENSE-APACHE and NOTICE). Changes: reduced to post search and manual
+sign-in, ported to the synchronous API, "Load more" and permalink fixes, stops on throttled pages.
+"""
+
+import logging
+import re
+import subprocess
+import sys
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from urllib.parse import quote_plus, urlsplit
+
+from patchright.sync_api import BrowserContext, Error, Page, Response, sync_playwright
+
+from antar import config
+
+HOME_URL = "https://www.linkedin.com/feed/"
+LOGIN_URL = "https://www.linkedin.com/login"
+LOGIN_TIMEOUT = 600
+CLICKS_PER_PAGE = 5
+
+_HOST = re.compile(r"^(?:[a-z0-9-]+\.)*linkedin\.com$")
+_BLOCKED_PATHS = ("/checkpoint", "/challenge", "/uas/consumer-email-challenge")
+_SIGNED_OUT_PATHS = ("/login", "/authwall", "/uas/login")
+_SIGNED_OUT_TITLES = ("linkedin login", "sign in | linkedin")
+_PAUSED = re.compile(r"unusual search traffic|search activity on your account has been paused", re.I)
+_THROTTLED = re.compile(r"too many requests|rate limit|slow down|try again later", re.I)
+_LOAD_MORE = re.compile(r"^\s*(Load more|Show more results)\s*$", re.I)
+_PERMALINK = re.compile(
+    r"linkedin\.com(?:\\u002[fF]|/)posts(?:\\u002[fF]|/)"
+    r"(?P<slug>[A-Za-z0-9_-]+?-(?:ugcPost|activity|share)-\d+-[A-Za-z0-9_-]+)"
+)
+_READABLE = ("text/html", "application/json", "application/vnd.linkedin.normalized+json")
+_PAGINATION_PATH = "/rsc-action/actions/pagination"
+_FOOTER = [
+    re.compile(r"^About\n+(?:Accessibility|Talent Solutions)", re.M),
+    re.compile(r"^(?:More profiles for you|Explore premium profiles)$", re.M),
+    re.compile(
+        r"^(?:Careers|Privacy & Terms|Questions\?|Select language)\n+"
+        r"(?:Privacy & Terms|Questions\?|Select language|Advertising|Ad Choices|[A-Za-z]+ \([A-Za-z]+\))",
+        re.M,
+    ),
+]
+
+logger = logging.getLogger(__name__)
+
+
+class SessionExpired(Exception):
+    """LinkedIn asks the user to sign in again."""
+
+
+class Blocked(Exception):
+    """LinkedIn shows a checkpoint, restriction or throttling page. Never try to pass it."""
+
+
+def install_browser() -> None:
+    command = [sys.executable, "-m", "patchright", "install", "chromium", "--no-shell"]
+    if subprocess.run(command).returncode != 0:
+        raise config.UserError("Chromium could not be installed. Check your connection and try again.")
+
+
+@contextmanager
+def open_browser(headless: bool, minimized: bool = False) -> Iterator[BrowserContext]:
+    """Open the saved profile. Must be closed in the thread that opened it."""
+    config.ensure_home()
+    with sync_playwright() as playwright:
+        context = playwright.chromium.launch_persistent_context(
+            config.HOME / "browser",
+            channel="chromium",
+            headless=headless,
+            locale="en-US",
+            args=["--start-minimized"] if minimized and not headless else [],
+            **({} if headless else {"no_viewport": True}),
+        )
+        try:
+            yield context
+        finally:
+            context.close()
+
+
+def is_signed_in(context: BrowserContext) -> bool:
+    return any(cookie["name"] == "li_at" for cookie in context.cookies(HOME_URL))
+
+
+def _is_linkedin(url: str) -> bool:
+    parts = urlsplit(url)
+    return parts.scheme == "https" and parts.username is None and bool(_HOST.match(parts.hostname or ""))
+
+
+def _under(path: str, routes: tuple[str, ...]) -> bool:
+    return any(path == route or path.startswith(route + "/") for route in routes)
+
+
+def check_page(page: Page) -> None:
+    """Raise if this is not a normal signed-in LinkedIn page."""
+    path = urlsplit(page.url).path.rstrip("/")
+    if path.endswith("/login-restriction") or _under(path, _BLOCKED_PATHS):
+        raise Blocked(f"LinkedIn shows a security check ({path})")
+    if _under(path, _SIGNED_OUT_PATHS) or page.title().strip().lower().startswith(_SIGNED_OUT_TITLES):
+        raise SessionExpired("LinkedIn shows the sign-in page")
+    if page.locator("#rememberme-div").count():
+        raise SessionExpired("LinkedIn asks who is signing in")
+    if not _is_linkedin(page.url):
+        raise RuntimeError(f"Unexpected page outside LinkedIn: {urlsplit(page.url).hostname}")
+    body = page.evaluate("document.body ? document.body.innerText : ''")
+    # Only text before the first post: a post may quote the same words.
+    if _PAUSED.search(body.split("Feed post")[0]):
+        raise Blocked("LinkedIn paused searching for this account")
+    if len(body) < 2000 and not page.locator("main").count() and _THROTTLED.search(body):
+        raise Blocked("LinkedIn asks to slow down")
+
+
+def search_url(query: str) -> str:
+    return (
+        f"https://www.linkedin.com/search/results/content/?keywords={quote_plus(query)}&origin=FACETED_SEARCH"
+        "&datePosted=%5B%22past-24h%22%5D&sortBy=%5B%22date_posted%22%5D"
+    )
+
+
+def search_posts(page: Page, query: str, max_pages: int) -> tuple[str, list[str]]:
+    """Return the visible text of the newest results and the permalink slugs seen while loading."""
+    responses: list[Response] = []
+
+    def remember(response: Response) -> None:
+        responses.append(response)
+
+    page.on("response", remember)
+    try:
+        try:
+            page.goto(search_url(query), wait_until="domcontentloaded", timeout=30_000)
+        except Error:
+            _check_status(responses)  # an empty 429 page is a navigation error
+            raise
+        _check(page, responses)
+        try:
+            page.wait_for_function("(document.querySelector('main')?.innerText || '').length > 100", timeout=10_000)
+        except Error:
+            logger.info("The result page stayed almost empty")
+        _check(page, responses)
+        clicks = _load_more(page, responses, max_pages * CLICKS_PER_PAGE)
+        text = page.evaluate("document.querySelector('main')?.innerText || ''")
+        slugs = _permalinks(page, responses)
+    finally:
+        page.remove_listener("response", remember)
+    logger.info("LinkedIn page read: %d clicks of at most %d", clicks, max_pages * CLICKS_PER_PAGE)
+    return _strip_footer(text), slugs
+
+
+def _check_status(responses: list[Response]) -> None:
+    for response in responses:
+        is_page = response.request.resource_type == "document" or _PAGINATION_PATH in response.url
+        if response.status in (429, 999) and is_page and _is_linkedin(response.url):
+            raise Blocked(f"LinkedIn answered HTTP {response.status}")
+
+
+def _check(page: Page, responses: list[Response]) -> None:
+    _check_status(responses)
+    check_page(page)
+
+
+def _load_more(page: Page, responses: list[Response], limit: int) -> int:
+    button = page.locator("main button").filter(has_text=_LOAD_MORE).first
+    for click in range(limit):
+        page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        page.wait_for_timeout(500)
+        if not button.count() or not button.is_visible():
+            return click
+        try:
+            button.click(timeout=3_000)
+        except Error:
+            logger.info("'Load more' could not be clicked; keeping the results so far")
+            return click
+        page.wait_for_timeout(1_500)
+        _check(page, responses)
+    return limit
+
+
+def _permalinks(page: Page, responses: list[Response]) -> list[str]:
+    sources = [page.content()]
+    for response in responses:
+        content_type = response.headers.get("content-type", "")
+        readable = content_type.startswith(_READABLE)
+        is_pagination = content_type.startswith("application/octet-stream") and _PAGINATION_PATH in response.url
+        if not _is_linkedin(response.url) or not (readable or is_pagination):
+            continue
+        try:
+            sources.append(response.body().decode("utf-8", "replace"))
+        except Error:
+            logger.debug("A LinkedIn response body was no longer available")
+    return list(dict.fromkeys(m["slug"] for source in sources for m in _PERMALINK.finditer(source)))
+
+
+def _strip_footer(text: str) -> str:
+    starts = [match.start() for pattern in _FOOTER if (match := pattern.search(text))]
+    return text[: min(starts, default=len(text))].strip()
+
+
+def sign_in() -> None:
+    """Open LinkedIn and wait until the user has signed in themselves."""
+    with open_browser(headless=False) as context:
+        context.clear_cookies(name="li_at")
+        page = context.pages[0] if context.pages else context.new_page()
+        try:
+            page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=60_000)
+            deadline = time.monotonic() + LOGIN_TIMEOUT
+            while not is_signed_in(context):
+                if any("/login-restriction" in p.url for p in context.pages):
+                    raise config.UserError("LinkedIn has restricted this account. Antar cannot use it.")
+                if time.monotonic() > deadline:
+                    raise config.UserError("LinkedIn sign-in timed out. Please try again.")
+                if not context.pages:
+                    raise config.UserError("The LinkedIn window was closed before you signed in.")
+                context.pages[-1].wait_for_timeout(1_000)
+            page = context.pages[-1]
+            page.goto(HOME_URL, wait_until="domcontentloaded", timeout=60_000)
+            check_page(page)
+        except (SessionExpired, Blocked) as e:
+            raise config.UserError(f"{e}. Finish it in your normal browser, then try again.") from e
+        except Error as e:
+            raise config.UserError("The LinkedIn window was closed or did not load. Please try again.") from e

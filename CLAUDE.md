@@ -1,6 +1,6 @@
 # Antar
 
-Open-source, self-hosted LinkedIn job-hunting agent (terminal CLI). Source of truth: `docs/requirements.md` (+ decisions in `docs/notes.md`; later decisions win).
+Open-source, self-hosted LinkedIn job-hunting agent (terminal CLI). Source of truth: `docs/requirements.md`.
 
 - Python 3.12, uv only (`uv add`, `uv run`), no pip, no Docker.
 - Minimal codebase is a hard requirement: no speculative abstractions.

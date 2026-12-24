@@ -1,0 +1,9 @@
+Antar
+Copyright 2026 Mohamed Elsayad
+
+Antar is licensed under the MIT License (see LICENSE), except for
+src/antar/linkedin.py, which contains modified code from:
+
+mcp-server-linkedin (https://github.com/stickerdaniel/linkedin-mcp-server)
+Copyright 2025-2026 Daniel Sticker
+Licensed under the Apache License, Version 2.0 (see LICENSE-APACHE).
