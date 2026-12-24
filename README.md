@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="assets/banner.png" alt="Antar — your open-source AI job hunter" width="100%">
+  <img src="https://raw.githubusercontent.com/mohamedelsayadd/antar/main/assets/banner.png" alt="Antar — your open-source AI job hunter" width="100%">
 </p>
 
 <h1 align="center">
-  <img src="assets/logo.png" alt="" width="64" valign="middle"> Antar
+  <img src="https://raw.githubusercontent.com/mohamedelsayadd/antar/main/assets/logo.png" alt="" width="64" valign="middle"> Antar
 </h1>
 
 <p align="center">
