@@ -190,7 +190,10 @@ def login_linkedin() -> None:
     from antar import linkedin
 
     linkedin.install_browser()
-    print("A browser window opens now. Sign in to LinkedIn there. Antar never sees or stores your password.")
+    print(
+        "A browser window opens now. Sign in to LinkedIn there and finish any check it shows"
+        " (captcha, code, confirm it is you). Antar never sees or stores your password."
+    )
     linkedin.sign_in()
     with db.connect() as conn:
         db.set_state(conn, "linkedin", "ok")
