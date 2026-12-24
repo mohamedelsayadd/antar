@@ -90,6 +90,13 @@ Out of scope (MVP):
 - The OS schedulers (systemd/cron, launchd, Task Scheduler).
 - PyPI (`antar-agent`), and the GitHub repo `mohamedelsayadd/antar` (public).
 
+## v0.3: local web UI
+- `antar ui` serves a page on 127.0.0.1 for the whole setup, the settings and approvals, in English and Arabic (RTL). The CLI stays and shares the same core (`steps.py`, `approvals.py`).
+- **Ask before applying** (default for new installs; existing configs stay automatic): FR-12 emails are drafted, checked and stored as `pending` until the user approves, edits or rejects them. This supersedes "No approval step" and the approval mode listed as out of scope above. Undecided drafts expire after `pending_max_days`.
+- **Notes to Antar**: free text given to the agent as guidance. Hard limits stay in code.
+- **Security**: loopback only, Host and Origin checks, a random token per launch in an HttpOnly cookie, and no secret is ever returned.
+- **Packaging**: the page (`web/`, React and Vite) is built in CI into `src/antar/ui_static/` and shipped in the wheel. Users need no Node.
+
 ## Decided (former open questions)
 - LinkedIn code: vendor only login + `search_posts` from upstream.
 - Store: SQLite. License: MIT + upstream NOTICE.

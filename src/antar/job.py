@@ -41,15 +41,25 @@ def run(cfg: Config) -> str:
 def _clean_up(conn: sqlite3.Connection, cfg: Config, now: datetime) -> None:
     for row in db.with_status(conn, "sending"):
         db.update_post(conn, row["key"], status="failed", reason="delivery unknown")
+    expire_old(conn, cfg, now)
+
+
+def expire_old(conn: sqlite3.Connection, cfg: Config, now: datetime) -> None:
     oldest = db.iso(now - timedelta(days=cfg.pending_max_days))
     for row in db.with_status(conn, "new") + db.with_status(conn, "pending"):
-        if row["found_at"] < oldest:
+        # The user gets the full time to decide, and an approved email the full time to leave.
+        if (row["updated_at"] if row["approval"] else row["found_at"]) < oldest:
             db.update_post(conn, row["key"], status="skipped", reason="expired")
 
 
 def _send_pending(conn: sqlite3.Connection, cfg: Config) -> None:
-    """These drafts passed every check when they were written."""
+    """These drafts passed every check when they were written. Nothing leaves that still needs the user's approval."""
     for row in db.with_status(conn, "pending"):
+        if row["approval"] == "waiting":
+            continue
+        if cfg.ask_before_applying and row["approval"] != "approved":  # queued before the user turned asking on
+            db.update_post(conn, row["key"], approval="waiting", reason="")
+            continue
         if not under_daily_cap(conn, cfg):
             return
         if deliver(conn, cfg, row["key"], row["to_email"], row["subject"], row["email_body"]) == "pending":
@@ -155,10 +165,12 @@ def status(cfg: Config) -> str:
         rows = conn.execute(
             "SELECT status, count(*) AS n FROM posts WHERE updated_at >= ? GROUP BY status", (db.iso(midnight),)
         ).fetchall()
+        applying = f"asks first, {db.waiting(conn)} waiting (antar ui)" if cfg.ask_before_applying else "automatic"
         lines = [
             f"Last run:  {when}  {db.get_state(conn, 'last_run_summary')}".rstrip(),
             f"Today:     {', '.join(f'{r["n"]} {r["status"]}' for r in rows) or 'no posts'}",
             f"Schedule:  {'on' if schedule.is_on() else 'off. Run: antar schedule on'}",
+            f"Applying:  {applying}",
             f"LLM:       {cfg.llm_provider} {cfg.llm_model}: {_llm_health(cfg)}",
             f"Gmail:     {_gmail_health()}",
             f"LinkedIn:  {_linkedin_health(conn)}",

@@ -1,0 +1,53 @@
+import { render } from "@testing-library/react";
+import { vi } from "vitest";
+import type { Config, Post, State } from "./api";
+import { App } from "./App";
+import { LanguageProvider } from "./i18n";
+
+export const CONFIG: Config = {
+  name: "Sara Ali", email: "sara@example.com", phone: "+201000000000", city: "Cairo", country: "Egypt",
+  address: "", nationality: "", date_of_birth: "", institute: "", major: "", education_start: "", education_end: "",
+  graduation_year: "", grade: "", gpa: "", current_company: "", current_title: "", current_start: "",
+  years_experience: 2, current_salary: "", expected_salary: "", job_titles: ["AI Engineer"], countries: ["Egypt"],
+  remote: true, excluded_countries: [], queries: ['hiring "AI Engineer"'], max_queries: 5, max_pages: 2,
+  max_emails_per_day: 15, active_hours: [8, 23], report_time: "23:30", headless: false, llm_provider: "chatgpt",
+  llm_model: "gpt-a", accepted_risks: true, ask_before_applying: true, notes: "",
+};
+
+export const STATE: State = {
+  version: "0.3.0", config: CONFIG, missing: [], llm: "ok", linkedin: "ok", cooldown_until: "",
+  gmail: { address: "sara@gmail.com", saved: true }, schedule: true, waiting: 1,
+};
+
+export const POST: Post = {
+  key: "k1", company: "Nile Labs", role: "AI Engineer", author: "Mona", text: "We are hiring. hr@x.com",
+  link: "https://www.linkedin.com/posts/x", to: "hr@x.com", subject: "AI Engineer", body: "Hello",
+  reason: "Same stack", approval: "waiting", sent_at: null, expires_at: "2026-12-27T10:00:00+00:00",
+};
+
+type Answer = unknown | ((body: unknown) => unknown);
+export const refuse = (status: number, error: object) => new Response(JSON.stringify(error), { status });
+
+/** Answers requests by "METHOD /path"; returns the requests that were made. */
+export function fakeApi(answers: Record<string, Answer>) {
+  const calls: { request: string; body: unknown }[] = [];
+  vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
+    const request = `${options.method} ${url.replace(/^\/api/, "")}`;
+    const body = typeof options.body === "string" ? JSON.parse(options.body) : options.body;
+    calls.push({ request, body });
+    if (!(request in answers)) throw new Error(`Unexpected request: ${request}`);
+    const answer = answers[request];
+    const result = typeof answer === "function" ? answer(body) : answer;
+    return result instanceof Response ? result : new Response(JSON.stringify(result));
+  });
+  return calls;
+}
+
+export function open(language: "en" | "ar" = "en") {
+  document.cookie = `antar_lang=${language}; path=/`;
+  return render(
+    <LanguageProvider>
+      <App />
+    </LanguageProvider>,
+  );
+}

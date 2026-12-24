@@ -1,0 +1,149 @@
+import { useState } from "react";
+import { api, type State } from "../api";
+import { About } from "../cards/About";
+import { Applying } from "../cards/Applying";
+import { Cv } from "../cards/Cv";
+import { Details } from "../cards/Details";
+import { Gmail } from "../cards/Gmail";
+import { Limits } from "../cards/Limits";
+import { LinkedIn } from "../cards/LinkedIn";
+import { Llm } from "../cards/Llm";
+import { Schedule } from "../cards/Schedule";
+import { Search } from "../cards/Search";
+import { Button, Card, ErrorNote, useAction } from "../fields";
+import { Check, Choice } from "../form";
+import { useLanguage } from "../i18n";
+
+const STEPS = ["welcome", "about", "llm", "details", "search", "gmail", "linkedin", "applying", "done"] as const;
+type Step = (typeof STEPS)[number];
+type Mode = "quick" | "full";
+type Props = { state: State; onState: (state: State) => void; onChange: () => void; onFinish: () => void };
+
+const NEEDED: Partial<Record<Step, string[]>> = {
+  welcome: ["accepted_risks"],
+  about: ["name", "email", "phone", "city", "country", "job_titles", "cv"],
+  details: ["years_experience"],
+  search: ["countries", "queries"],
+};
+
+function isComplete(step: Step, state: State): boolean {
+  if (step === "llm") return !!state.llm && !!state.config.llm_model;
+  if (step === "gmail") return state.gmail.saved;
+  if (step === "linkedin") return !!state.linkedin;
+  return !NEEDED[step]?.some((name) => state.missing.includes(name));
+}
+
+export const isReady = (state: State) => STEPS.every((step) => isComplete(step, state));
+
+export function Setup({ state, onState, onChange, onFinish }: Props) {
+  const { t } = useLanguage();
+  const [number, setNumber] = useState(() => Math.max(0, STEPS.findIndex((step) => !isComplete(step, state))));
+  const [mode, setMode] = useState<Mode>(() => (sessionStorage.getItem("antar_mode") as Mode) ?? "quick");
+  const [showsLimits, setShowsLimits] = useState(false);
+  const full = mode === "full";
+  const step = STEPS[number];
+
+  function go(to: number) {
+    setShowsLimits(false);
+    setNumber(to);
+    window.scrollTo(0, 0);
+  }
+  const onDone = () => go(number + 1);
+  const saving = { state, onState, onDone };
+
+  return (
+    <>
+      <div>
+        <p className="mb-2 font-medium">{t("setup.step", { number: number + 1, count: STEPS.length })}</p>
+        <div
+          role="progressbar"
+          aria-label={t("setup.progress")}
+          aria-valuenow={number + 1}
+          aria-valuemax={STEPS.length}
+          className="h-2 overflow-hidden rounded-full bg-slate-300"
+        >
+          <div className="h-full bg-teal" style={{ width: `${((number + 1) / STEPS.length) * 100}%` }} />
+        </div>
+      </div>
+      {step === "welcome" && (
+        <Welcome
+          {...saving}
+          mode={mode}
+          onMode={(value) => {
+            sessionStorage.setItem("antar_mode", value);
+            setMode(value);
+          }}
+        />
+      )}
+      {step === "about" && (
+        <>
+          <Cv {...saving} />
+          <About {...saving} />
+        </>
+      )}
+      {step === "llm" && <Llm state={state} onChange={onChange} onDone={onDone} full={full} />}
+      {step === "details" && <Details {...saving} full={full} />}
+      {step === "search" && <Search {...saving} full={full} />}
+      {step === "gmail" && <Gmail {...saving} />}
+      {step === "linkedin" && <LinkedIn state={state} onChange={onChange} onDone={onDone} />}
+      {step === "applying" &&
+        (showsLimits ? (
+          <Limits {...saving} />
+        ) : (
+          <Applying {...saving} onDone={full ? () => setShowsLimits(true) : onDone} />
+        ))}
+      {step === "done" && <Schedule state={state} onChange={onChange} onDone={onFinish} full={full} />}
+      {number > 0 && (
+        <Button look="plain" onClick={() => (showsLimits ? setShowsLimits(false) : go(number - 1))}>
+          {t("action.back")}
+        </Button>
+      )}
+    </>
+  );
+}
+
+function Welcome({
+  state,
+  onState,
+  onDone,
+  mode,
+  onMode,
+}: Pick<Props, "state" | "onState"> & { onDone: () => void; mode: Mode; onMode: (mode: Mode) => void }) {
+  const { t } = useLanguage();
+  const [accepted, setAccepted] = useState(state.config.accepted_risks);
+  const { busy, error, run } = useAction();
+  return (
+    <Card title={t("welcome.title")}>
+      <p>{t("welcome.text")}</p>
+      <Choice
+        label={t("welcome.mode")}
+        value={mode}
+        onChange={onMode}
+        options={[
+          { value: "quick", label: t("welcome.quick"), hint: t("welcome.quick_hint") },
+          { value: "full", label: t("welcome.full"), hint: t("welcome.full_hint") },
+        ]}
+      />
+      <h3 className="font-medium">{t("risk.title")}</h3>
+      <ul className="list-disc space-y-1 ps-6">
+        <li>{t("risk.linkedin")}</li>
+        <li>{t("risk.email")}</li>
+        <li>{t("risk.data")}</li>
+        <li>{t("risk.cv")}</li>
+      </ul>
+      <Check label={t("risk.accept")} checked={accepted} onChange={setAccepted} />
+      <ErrorNote error={error} />
+      <Button
+        disabled={!accepted || busy}
+        onClick={() =>
+          run(async () => {
+            onState(await api<State>("PATCH", "/config", { accepted_risks: true }));
+            onDone();
+          })
+        }
+      >
+        {t("action.continue")}
+      </Button>
+    </Card>
+  );
+}

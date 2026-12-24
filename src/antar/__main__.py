@@ -18,6 +18,8 @@ def build_parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
     setup = commands.add_parser("setup", help="set up Antar, or change one step")
     setup.add_argument("step", nargs="?", choices=STEPS)
+    page = commands.add_parser("ui", help="set up Antar and approve emails in your browser")
+    page.add_argument("--port", type=int, default=8765, help="another free port is used if it is taken")
     commands.add_parser("run", help="search and apply once, now")
     commands.add_parser("status", help="show the last run and the health of each login")
     login = commands.add_parser("login", help="sign in again")
@@ -45,12 +47,11 @@ def run() -> None:
 def login(service: str) -> None:
     from antar import wizard
 
-    cfg = config.load()
     with config.lock():
         if service == "linkedin":
             wizard.login_linkedin()
         else:
-            wizard.login_llm(cfg, service, choose_model=True)
+            wizard.login_llm(config.load(), service, choose_model=True)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -60,6 +61,11 @@ def main(argv: list[str] | None = None) -> int:
         match args.command:
             case "setup":
                 setup(args.step)
+            case "ui":
+                print("Starting Antar...", flush=True)  # loading the agent takes a few seconds
+                from antar import ui
+
+                ui.serve(args.port)
             case "run":
                 run()
             case "status":

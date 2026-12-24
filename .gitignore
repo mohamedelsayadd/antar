@@ -8,3 +8,5 @@ dist/
 .pytest_cache/
 .ruff_cache/
 .browsers/
+web/node_modules/
+src/antar/ui_static/

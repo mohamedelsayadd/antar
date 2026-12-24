@@ -1,0 +1,224 @@
+import { useEffect, useState } from "react";
+import { api, type Decision, type ListName, type Post } from "../api";
+import { Button, Card, ErrorNote, Field, Notice, useAction } from "../fields";
+import { type Key, useLanguage } from "../i18n";
+
+const TABS: ListName[] = ["waiting", "applied", "link"];
+const PAGE_SIZE = 20;
+
+export function Dashboard({ waiting, onDecision }: { waiting: number; onDecision: () => void }) {
+  const { t } = useLanguage();
+  const [tab, setTab] = useState<ListName>("waiting");
+  const [page, setPage] = useState(1);
+  const [list, setList] = useState<{ tab: ListName; items: Post[]; total: number } | null>(null);
+  const { error, run } = useAction();
+
+  useEffect(() => {
+    let current = true;
+    run(async () => {
+      const data = await api<{ items: Post[]; total: number }>("GET", `/posts?list=${tab}&page=${page}`);
+      if (current) setList({ tab, ...data });
+    });
+    return () => {
+      current = false;
+    };
+  }, [tab, page]);
+
+  const pages = Math.ceil((list?.total ?? 0) / PAGE_SIZE);
+  return (
+    <div className="space-y-4">
+      <div role="tablist" className="flex flex-wrap gap-2">
+        {TABS.map((name) => (
+          <button
+            key={name}
+            type="button"
+            role="tab"
+            aria-selected={tab === name}
+            onClick={() => {
+              setTab(name);
+              setPage(1);
+            }}
+            className={`rounded-full px-4 py-2 font-medium ${tab === name ? "bg-navy text-white" : "bg-white"}`}
+          >
+            {t(`tab.${name}`)}
+            {name === "waiting" && waiting > 0 && <span className="ms-2 text-gold">{waiting}</span>}
+          </button>
+        ))}
+      </div>
+      <ErrorNote error={error} />
+      {list?.tab === tab && (
+        <>
+          {list.items.length === 0 && <Card>{t(`empty.${tab}`)}</Card>}
+          {list.items.map((post) =>
+            tab !== "waiting" ? (
+              <PostCard key={post.key} post={post} list={tab} />
+            ) : post.approval === "waiting" ? (
+              <DraftCard key={post.key} post={post} onDecision={onDecision} />
+            ) : (
+              <PostCard key={post.key} post={post} list="queued" />
+            ),
+          )}
+          {pages > 1 && (
+            <nav className="flex items-center justify-center gap-4">
+              <Button look="plain" disabled={page === 1} onClick={() => setPage(page - 1)}>
+                {t("page.previous")}
+              </Button>
+              {t("page.of", { page, pages })}
+              <Button look="plain" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+                {t("page.next")}
+              </Button>
+            </nav>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function Title({ post }: { post: Post }) {
+  const { t } = useLanguage();
+  const parts = [post.role, post.company].filter(Boolean);
+  return <bdi>{parts.length ? parts.join(" · ") : t("post.by", { author: post.author })}</bdi>;
+}
+
+function Line({ label, value }: { label: Key; value: string }) {
+  const { t } = useLanguage();
+  return (
+    <p>
+      <span className="text-slate-600">{t(label)}</span> <bdi>{value}</bdi>
+    </p>
+  );
+}
+
+/** Text written by a stranger or the AI, never by Antar's UI. */
+function Quote({ text }: { text: string }) {
+  return (
+    <div dir="auto" className="max-h-72 overflow-auto rounded-lg bg-slate-50 p-3 break-words whitespace-pre-wrap">
+      {text}
+    </div>
+  );
+}
+
+function PostLink({ post }: { post: Post }) {
+  const { t } = useLanguage();
+  if (!post.link.startsWith("https://www.linkedin.com/")) {
+    return <Line label="post.no_link" value={post.text.split(/\s+/).join(" ").slice(0, 80)} />;
+  }
+  return (
+    <a href={post.link} target="_blank" rel="noopener noreferrer" className="font-medium text-teal underline">
+      {t("post.open")}
+    </a>
+  );
+}
+
+function PostCard({ post, list }: { post: Post; list: "applied" | "link" | "queued" }) {
+  const { t, date, fromCode } = useLanguage();
+  if (list === "link") {
+    return (
+      <Card title={<Title post={post} />}>
+        {post.reason && <Line label="post.reason" value={fromCode("reason", post.reason) ?? post.reason} />}
+        <PostLink post={post} />
+      </Card>
+    );
+  }
+  return (
+    <Card title={<Title post={post} />}>
+      {list === "queued" && (
+        <Notice>{t(post.reason === "daily limit" ? "result.queued_limit" : "result.queued")}</Notice>
+      )}
+      <Line label="post.to" value={post.to} />
+      {post.sent_at && <Line label="post.sent" value={date(post.sent_at)} />}
+      <Line label="post.subject" value={post.subject} />
+      <Quote text={post.body} />
+      <p className="text-sm text-slate-600">{t("post.signature")}</p>
+    </Card>
+  );
+}
+
+function DraftCard({ post, onDecision }: { post: Post; onDecision: () => void }) {
+  const { t, date, fromCode } = useLanguage();
+  const [subject, setSubject] = useState(post.subject);
+  const [body, setBody] = useState(post.body);
+  const [decision, setDecision] = useState<Decision | "rejected" | null>(null);
+  const { busy, error, run } = useAction();
+
+  const approve = () =>
+    run(async () => {
+      setDecision(await api<Decision>("POST", `/posts/${post.key}/approve`, { subject, body }));
+      onDecision();
+    });
+  const reject = () =>
+    run(async () => {
+      await api("POST", `/posts/${post.key}/reject`);
+      setDecision("rejected");
+      onDecision();
+    });
+
+  if (decision) {
+    return (
+      <Card title={<Title post={post} />}>
+        <Result decision={decision} />
+      </Card>
+    );
+  }
+  return (
+    <Card title={<Title post={post} />}>
+      <Line label="post.to" value={post.to} />
+      {post.reason && <Line label="post.reason" value={post.reason} />}
+      <details>
+        <summary className="cursor-pointer font-medium">{t("post.text")}</summary>
+        <div className="mt-2 space-y-2">
+          <Quote text={post.text} />
+          <PostLink post={post} />
+        </div>
+      </details>
+      <Field label={t("post.subject")} value={subject} onChange={(e) => setSubject(e.target.value)} disabled={busy} />
+      <Field
+        multiline
+        label={t("post.body")}
+        hint={t("post.signature")}
+        value={body}
+        onChange={(e) => setBody(e.target.value)}
+        disabled={busy}
+      />
+      {error?.code === "guard" ? (
+        <Notice look="bad">
+          <p className="font-medium">{t("guard.title")}</p>
+          <ul className="list-disc ps-5">
+            {error.problems.map(({ code, value }) => (
+              <li key={code}>{fromCode("guard", code, value) ?? t("error.failed")}</li>
+            ))}
+          </ul>
+        </Notice>
+      ) : (
+        <ErrorNote error={error} />
+      )}
+      <div className="flex flex-wrap items-center gap-3">
+        <Button onClick={approve} disabled={busy}>
+          {t(busy ? "action.working" : "action.approve")}
+        </Button>
+        <Button look="danger" onClick={reject} disabled={busy}>
+          {t("action.reject")}
+        </Button>
+        {post.expires_at && (
+          <span className="text-sm text-slate-600">{t("post.expires", { date: date(post.expires_at) })}</span>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+function Result({ decision }: { decision: Decision | "rejected" }) {
+  const { t, fromCode } = useLanguage();
+  if (decision === "rejected") return <Notice>{t("result.rejected")}</Notice>;
+  switch (decision.result) {
+    case "applied":
+      return <Notice look="good">{t("result.applied")}</Notice>;
+    case "queued":
+      return <Notice>{t(decision.reason === "daily limit" ? "result.queued_limit" : "result.queued")}</Notice>;
+    case "failed":
+      return <Notice look="warning">{t("result.failed")}</Notice>;
+    case "skipped":
+      return <Notice look="warning">{fromCode("reason", decision.reason) ?? t("error.failed")}</Notice>;
+  }
+}

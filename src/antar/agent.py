@@ -33,6 +33,12 @@ def prompt(name: str) -> str:
     return files("antar").joinpath("prompts", name).read_text(encoding="utf-8")
 
 
+def instructions(cfg: Config) -> str:
+    """The agent's instructions, with the user's notes if there are any."""
+    notes = cfg.notes.strip()
+    return prompt("agent.md") + (prompt("notes.md").replace("{notes}", notes) if notes else "")
+
+
 def chat_model(cfg: Config) -> BaseChatModel:
     provider = claude if cfg.llm_provider == "claude" else chatgpt
     return provider.chat_model(cfg.llm_model)
@@ -55,7 +61,7 @@ def run_agent(
     agent = create_deep_agent(
         model=chat_model(cfg),
         tools=tools,
-        system_prompt=prompt("agent.md"),
+        system_prompt=instructions(cfg),
         middleware=[stop_when_done, ModelCallLimitMiddleware(run_limit=cfg.agent_max_calls)],
     )
     usage = UsageMetadataCallbackHandler()
