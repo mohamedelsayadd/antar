@@ -1,5 +1,8 @@
 import os
+import time
+from contextlib import contextmanager
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -47,9 +50,10 @@ def use_openai(monkeypatch):
 
     from antar import chatgpt
 
+    original = chatgpt.chat_model
+
     def use(*steps) -> FakeOpenAI:
         fake = FakeOpenAI(*steps)
-        original = chatgpt.chat_model
         monkeypatch.setattr(chatgpt, "access_token", lambda force=False: "test-token")
         monkeypatch.setattr(chatgpt, "chat_model", lambda model: original(model, http_client=fake.client()))
         return fake
@@ -95,3 +99,45 @@ def use_smtp(monkeypatch):
         return fake
 
     return use
+
+
+class FakeLinkedIn:
+    """Search results by query; a value may also be an exception to raise."""
+
+    def __init__(self):
+        self.results = {}
+        self.searched = []
+        self.opened = 0
+        self.active = 0
+        self.signed_in = True
+
+    @contextmanager
+    def open_browser(self, headless, minimized=False):
+        assert self.active == 0, "two browsers on one profile"
+        self.opened += 1
+        self.active += 1
+        time.sleep(0.02)
+        yield SimpleNamespace(new_page=lambda: None)
+        self.active -= 1
+
+    def search_posts(self, page, query, max_pages):
+        self.searched.append((query, max_pages))
+        result = self.results[query]
+        if isinstance(result, Exception):
+            raise result
+        if isinstance(result, str):
+            return result, []
+        return "".join(f"Feed post\n{author}\n1h •\n{body}\n" for author, body in result) or "No results found", []
+
+
+@pytest.fixture
+def site(monkeypatch):
+    from antar import linkedin
+
+    fake = FakeLinkedIn()
+    queries = ['hiring "AI Engineer"', 'hiring "AI Engineer" Egypt', 'hiring "AI Engineer" remote']
+    fake.results = dict.fromkeys(queries, [])
+    monkeypatch.setattr(linkedin, "open_browser", fake.open_browser)
+    monkeypatch.setattr(linkedin, "is_signed_in", lambda context: fake.signed_in)
+    monkeypatch.setattr(linkedin, "search_posts", fake.search_posts)
+    return fake
