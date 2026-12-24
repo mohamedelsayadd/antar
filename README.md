@@ -1,4 +1,17 @@
-# Antar
+<p align="center">
+  <img src="assets/banner.png" alt="Antar — your open-source AI job hunter" width="100%">
+</p>
+
+<h1 align="center">
+  <img src="assets/logo.png" alt="" width="64" valign="middle"> Antar
+</h1>
+
+<p align="center">
+  <a href="https://pypi.org/project/antar-agent/"><img src="https://img.shields.io/pypi/v/antar-agent?color=0f766e" alt="PyPI"></a>
+  <a href="https://github.com/mohamedelsayadd/antar/actions/workflows/ci.yml"><img src="https://github.com/mohamedelsayadd/antar/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <img src="https://img.shields.io/pypi/pyversions/antar-agent?color=1e3a5f" alt="Python">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-d4a017" alt="MIT"></a>
+</p>
 
 A self-hosted job-hunting agent for your terminal. Every hour it searches recent LinkedIn posts for jobs that fit you, and applies by email with your CV. Everything runs on your own computer.
 
