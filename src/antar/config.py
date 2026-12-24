@@ -16,11 +16,15 @@ HOME = Path.home() / ".antar"
 logger = logging.getLogger(__name__)
 
 
-class ConfigError(Exception):
-    """The config is missing or invalid; the message is shown to the user."""
+class UserError(Exception):
+    """Something the user can fix; the message is shown as it is."""
 
 
-class Busy(Exception):
+class ConfigError(UserError):
+    """The config is missing or invalid."""
+
+
+class Busy(UserError):
     """Another Antar process holds the lock."""
 
 
