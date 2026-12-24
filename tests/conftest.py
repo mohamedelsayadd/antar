@@ -55,3 +55,43 @@ def use_openai(monkeypatch):
         return fake
 
     return use
+
+
+class FakeSMTP:
+    """Records messages; `send` holds one failure (or None) per message."""
+
+    def __init__(self, login: Exception | None, send: list):
+        self.sent = []
+        self.login_error = login
+        self.failures = list(send)
+
+    def __call__(self, host, port, timeout):
+        assert (host, port) == ("smtp.gmail.com", 465) and timeout
+        return self
+
+    def login(self, user, password):
+        if self.login_error:
+            raise self.login_error
+
+    def send_message(self, message):
+        failure = self.failures.pop(0) if self.failures else None
+        if failure:
+            raise failure
+        self.sent.append(message)
+
+    def close(self):
+        pass
+
+
+@pytest.fixture
+def use_smtp(monkeypatch):
+    from antar import mail
+
+    config.save_secrets(gmail_address="sara@gmail.com", gmail_app_password="app-password")
+
+    def use(login=None, send=()):
+        fake = FakeSMTP(login, send)
+        monkeypatch.setattr(mail.smtplib, "SMTP_SSL", fake)
+        return fake
+
+    return use
