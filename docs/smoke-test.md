@@ -2,7 +2,7 @@
 
 Live checks that need real accounts. The automated tests use fakes only, so **none of this has been tried yet**. Do checks 1–6 in order; stop at the first failure and look at `~/.antar/antar.log`.
 
-Do not test near another scheduled LinkedIn search on the same account (such as the Hermoz cron). That contributed to the search pause on 17 December.
+Do not test near another scheduled LinkedIn search on the same account.
 
 ## Before you start
 
@@ -36,7 +36,7 @@ This can email real employers. To limit it:
 
 If a real post uses up the one email first, the friend's post waits as "pending". Set the limit to 2 and run again.
 
-**If ChatGPT rejects the request** (HTTP 400 in the log), LangChain does not fit the endpoint. The fallback is in `docs/plan.md`, section 2A.
+**If ChatGPT rejects the request** (HTTP 400 in the log), LangChain does not fit the endpoint. The fallback is a small custom chat model over httpx that converts messages and tools and parses the stream.
 
 ## Before a public release
 
