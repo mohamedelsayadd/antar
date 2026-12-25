@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type State, type Status } from "./api";
-import { Button, Card, ErrorNote, Notice } from "./fields";
+import { Button, Card, Notice } from "./fields";
 import { type Key, useLanguage } from "./i18n";
-import { useTask } from "./task";
 
 const COUNTS = ["applied", "pending", "link", "skipped", "failed"] as const;
 
@@ -26,11 +25,13 @@ export function useStatus() {
   return { status, error, refresh };
 }
 
-export function StatusLine({ state, status, onRun }: { state: State; status: Status; onRun: () => void }) {
+const isPaused = ({ cooldown_until }: Status) => !!cooldown_until && new Date(cooldown_until) > new Date();
+
+type Search = { start: () => void; running: boolean; busy: boolean };
+
+export function StatusLine({ status, search }: { status: Status; search: Search }) {
   const { t, date } = useLanguage();
-  const search = useTask("run", "/run", onRun);
   const isRunning = search.running || status.running;
-  const isPaused = !!status.cooldown_until && new Date(status.cooldown_until) > new Date();
   const isSoon = !!status.next_run && new Date(status.next_run) <= new Date();
 
   return (
@@ -49,7 +50,7 @@ export function StatusLine({ state, status, onRun }: { state: State; status: Sta
                 : t("status.never")}
           </p>
           {!isRunning && status.last_result && <Result {...status.last_result} />}
-          {!isRunning && !isPaused && status.next_run && (
+          {!isRunning && !isPaused(status) && status.next_run && (
             <p>{isSoon ? t("status.next_soon") : t("status.next", { date: date(status.next_run) })}</p>
           )}
         </div>
@@ -57,12 +58,20 @@ export function StatusLine({ state, status, onRun }: { state: State; status: Sta
           {t(isRunning ? "status.running" : "status.run")}
         </Button>
       </div>
-      <ErrorNote error={search.error} />
-      {isPaused && <Notice look="warning">{t("linkedin.paused", { date: date(status.cooldown_until) })}</Notice>}
+    </Card>
+  );
+}
+
+/** What stops new applications from arriving, so that an empty list is not a mystery. */
+export function Problems({ state, status }: { state: State; status: Status }) {
+  const { t, date } = useLanguage();
+  return (
+    <>
+      {isPaused(status) && <Notice look="warning">{t("linkedin.paused", { date: date(status.cooldown_until) })}</Notice>}
       {state.llm === "expired" && <Problem text="problem.llm" card="llm" />}
       {state.linkedin === "expired" && <Problem text="problem.linkedin" card="linkedin" />}
       {!status.schedule && <Problem text="problem.schedule" card="schedule" />}
-    </Card>
+    </>
   );
 }
 
@@ -77,7 +86,6 @@ function Result({ counts, warnings }: NonNullable<Status["last_result"]>) {
   );
 }
 
-/** What stops new applications from arriving, so that an empty dashboard is not a mystery. */
 function Problem({ text, card }: { text: Key; card: string }) {
   const { t } = useLanguage();
   return (

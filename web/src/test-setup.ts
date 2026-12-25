@@ -1,5 +1,11 @@
 import { cleanup } from "@testing-library/react";
-import { afterEach, vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
+
+beforeEach(() => {
+  sessionStorage.clear();
+  window.location.hash = "";
+  window.scrollTo = () => {};
+});
 
 afterEach(() => {
   cleanup();

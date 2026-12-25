@@ -1,81 +1,62 @@
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { api, type Decision, type ListName, type Post } from "../api";
 import { Button, ButtonLink, Card, ErrorNote, Field, Notice, useAction } from "../fields";
 import { Check } from "../form";
 import { type Key, useLanguage } from "../i18n";
 import { useTask } from "../task";
+import { EmptyState, PageHeader, Skeleton } from "../ui";
 
-const TABS: ListName[] = ["waiting", "applied", "link"];
 const PAGE_SIZE = 20;
 
-type Props = { waiting: number; tailors: boolean; onDecision: () => void };
+type Props = { list: ListName; tailors: boolean; onDecision: () => void; children?: ReactNode };
 
-export function Dashboard({ waiting, tailors, onDecision }: Props) {
+/** One of the three lists. The children stand between the title and the posts. */
+export function Posts({ list, tailors, onDecision, children }: Props) {
   const { t } = useLanguage();
-  const [tab, setTab] = useState<ListName>("waiting");
   const [page, setPage] = useState(1);
-  const [list, setList] = useState<{ tab: ListName; items: Post[]; total: number } | null>(null);
+  const [data, setData] = useState<{ items: Post[]; total: number } | null>(null);
   const { error, run } = useAction();
 
   useEffect(() => {
     let current = true;
     run(async () => {
-      const data = await api<{ items: Post[]; total: number }>("GET", `/posts?list=${tab}&page=${page}`);
-      if (current) setList({ tab, ...data });
+      const loaded = await api<{ items: Post[]; total: number }>("GET", `/posts?list=${list}&page=${page}`);
+      if (current) setData(loaded);
     });
     return () => {
       current = false;
     };
-  }, [tab, page]);
+  }, [page]);
 
-  const pages = Math.ceil((list?.total ?? 0) / PAGE_SIZE);
+  const pages = Math.ceil((data?.total ?? 0) / PAGE_SIZE);
   return (
-    <div className="space-y-4">
-      <div role="tablist" className="flex flex-wrap gap-2">
-        {TABS.map((name) => (
-          <button
-            key={name}
-            type="button"
-            role="tab"
-            aria-selected={tab === name}
-            onClick={() => {
-              setTab(name);
-              setPage(1);
-            }}
-            className={`rounded-full px-4 py-2 font-medium ${tab === name ? "bg-primary text-on-primary" : "bg-surface"}`}
-          >
-            {t(`tab.${name}`)}
-            {name === "waiting" && waiting > 0 && <span className="ms-2">{waiting}</span>}
-          </button>
-        ))}
-      </div>
+    <>
+      <PageHeader title={t(`tab.${list}`)} text={t(`list.${list}`)} />
+      {children}
       <ErrorNote error={error} />
-      {list?.tab === tab && (
-        <>
-          {list.items.length === 0 && <Card>{t(`empty.${tab}`)}</Card>}
-          {list.items.map((post) =>
-            tab !== "waiting" ? (
-              <PostCard key={post.key} post={post} list={tab} tailors={tailors} />
-            ) : post.approval === "waiting" ? (
-              <DraftCard key={post.key} post={post} onDecision={onDecision} />
-            ) : (
-              <PostCard key={post.key} post={post} list="queued" />
-            ),
-          )}
-          {pages > 1 && (
-            <nav className="flex items-center justify-center gap-4">
-              <Button look="plain" disabled={page === 1} onClick={() => setPage(page - 1)}>
-                {t("page.previous")}
-              </Button>
-              {t("page.of", { page, pages })}
-              <Button look="plain" disabled={page >= pages} onClick={() => setPage(page + 1)}>
-                {t("page.next")}
-              </Button>
-            </nav>
-          )}
-        </>
+      {!data && !error && <Skeleton />}
+      {data?.items.length === 0 && <EmptyState icon={list} text={t(`empty.${list}`)} />}
+      {data?.items.map((post) =>
+        list !== "waiting" ? (
+          <PostCard key={post.key} post={post} list={list} tailors={tailors} />
+        ) : post.approval === "waiting" ? (
+          <DraftCard key={post.key} post={post} onDecision={onDecision} />
+        ) : (
+          <PostCard key={post.key} post={post} list="queued" />
+        ),
       )}
-    </div>
+      {pages > 1 && (
+        <nav aria-label={t("page.label")} className="flex items-center justify-center gap-4 text-sm">
+          <Button look="plain" disabled={page === 1} onClick={() => setPage(page - 1)}>
+            {t("page.previous")}
+          </Button>
+          {t("page.of", { page, pages })}
+          <Button look="plain" disabled={page >= pages} onClick={() => setPage(page + 1)}>
+            {t("page.next")}
+          </Button>
+        </nav>
+      )}
+    </>
   );
 }
 

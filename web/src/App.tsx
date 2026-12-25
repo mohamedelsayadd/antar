@@ -1,35 +1,37 @@
 import { useCallback, useEffect, useState } from "react";
-import { api, type State } from "./api";
-import { ErrorNote, useAction } from "./fields";
+import { api, type ApiError, type State } from "./api";
+import { ErrorNote, useAction, useErrorText } from "./fields";
 import { useLanguage } from "./i18n";
-import { Dashboard } from "./pages/Dashboard";
+import { Home } from "./pages/Home";
+import { Posts } from "./pages/Posts";
 import { Settings } from "./pages/Settings";
 import { isReady, Setup } from "./pages/Setup";
-import { StatusLine, useStatus } from "./StatusLine";
-import { ToastProvider } from "./toast";
+import { Layout, Nav, type PageName } from "./Sidebar";
+import { Problems, useStatus } from "./StatusLine";
+import { useTask } from "./task";
+import { ToastProvider, useToast } from "./toast";
+import { Skeleton } from "./ui";
 import { UpdateNotice } from "./UpdateNotice";
 
-const SETTINGS = "#/settings";
+const NAMES: PageName[] = ["home", "waiting", "applied", "link", "settings"];
 
-function useHash(): string {
+/** The page and, on the settings page, the card: "#/settings/llm". */
+function useRoute(): { page: PageName; card: string } {
   const [hash, setHash] = useState(window.location.hash);
   useEffect(() => {
     const update = () => setHash(window.location.hash);
     window.addEventListener("hashchange", update);
     return () => window.removeEventListener("hashchange", update);
   }, []);
-  return hash;
+  const [name, card = ""] = hash.replace(/^#\/?/, "").split("/");
+  return { page: NAMES.find((page) => page === name) ?? "home", card };
 }
 
 export function App() {
-  const { language, setLanguage, t } = useLanguage();
-  const hash = useHash();
   const [state, setState] = useState<State | null>(null);
   const [inSetup, setInSetup] = useState(false); // decided once, so that setup does not end before its last step
   const { error, run } = useAction();
   const { status, error: statusError, refresh: refreshStatus } = useStatus();
-  const [isUpdating, setIsUpdating] = useState(false);
-  const [runs, setRuns] = useState(0);
   const refresh = useCallback(() => {
     refreshStatus();
     return run(async () => setState(await api<State>("GET", "/state")));
@@ -42,57 +44,61 @@ export function App() {
     });
   }, []);
 
-  const isSettings = hash.startsWith(SETTINGS);
-  const link = (href: string, text: string, isCurrent: boolean) => (
-    <a href={href} aria-current={isCurrent ? "page" : undefined} className={isCurrent ? "underline underline-offset-8" : ""}>
-      {text}
-    </a>
-  );
+  const shared = { state: state!, onState: setState, onChange: refresh };
   return (
     <ToastProvider>
-      <header className="bg-primary text-on-primary">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
-          <img src="/logo.png" alt="" className="size-10" />
-          <span className="text-xl font-bold">{t("app.title")}</span>
-          {state && !inSetup && (
-            <nav className="flex gap-5">
-              {link("#/", t("nav.dashboard"), !isSettings)}
-              {link(SETTINGS, t("nav.settings"), isSettings)}
-            </nav>
-          )}
-          <button
-            type="button"
-            lang={language === "ar" ? "en" : "ar"}
-            className="ms-auto rounded-lg border border-white/40 px-3 py-1"
-            onClick={() => setLanguage(language === "ar" ? "en" : "ar")}
-          >
-            {language === "ar" ? "English" : "العربية"}
-          </button>
-        </div>
-      </header>
-      <main className="mx-auto max-w-3xl space-y-4 px-4 py-6">
-        <ErrorNote error={error ?? (isUpdating ? null : statusError)} />
-        {state && inSetup && (
-          <Setup state={state} onState={setState} onChange={refresh} onFinish={() => setInSetup(false)} />
-        )}
-        {state && !inSetup && <UpdateNotice onUpdating={setIsUpdating} />}
-        {state && !inSetup && status && (
-          <StatusLine
-            state={state}
-            status={status}
-            onRun={() => {
-              refresh();
-              setRuns((count) => count + 1); // the lists are loaded again
-            }}
-          />
-        )}
-        {state && !inSetup && isSettings && (
-          <Settings card={hash.slice(SETTINGS.length + 1)} state={state} onState={setState} onChange={refresh} />
-        )}
-        {state && !inSetup && !isSettings && (
-          <Dashboard key={runs} waiting={state.waiting} tailors={state.config.tailor_cv} onDecision={refresh} />
-        )}
-      </main>
+      {!state ? (
+        <Layout>{error || statusError ? <ErrorNote error={error ?? statusError} /> : <Skeleton />}</Layout>
+      ) : inSetup ? (
+        <Setup {...shared} error={error ?? statusError} onFinish={() => setInSetup(false)} />
+      ) : (
+        <Pages {...shared} status={status} error={error} statusError={statusError} />
+      )}
     </ToastProvider>
+  );
+}
+
+type PagesProps = {
+  state: State;
+  onState: (state: State) => void;
+  onChange: () => void;
+  status: ReturnType<typeof useStatus>["status"];
+  error: ApiError | null;
+  statusError: ApiError | null;
+};
+
+/** Everything after setup. A search is followed here, so that it can end while any page is open. */
+function Pages({ state, onState, onChange, status, error, statusError }: PagesProps) {
+  const { t } = useLanguage();
+  const { page, card } = useRoute();
+  const toast = useToast();
+  const errorText = useErrorText();
+  const [isUpdating, setIsUpdating] = useState(false);
+  const [runs, setRuns] = useState(0);
+  const search = useTask("run", "/run", () => {
+    onChange();
+    setRuns((count) => count + 1); // the numbers and lists are loaded again
+    toast(t("status.finished"));
+  });
+  useEffect(() => {
+    if (search.error) toast(errorText(search.error), "bad");
+  }, [search.error]);
+  useEffect(() => {
+    if (!card) window.scrollTo(0, 0);
+  }, [page]);
+
+  const isList = page !== "home" && page !== "settings";
+  return (
+    <Layout nav={<Nav page={page} waiting={state.waiting} />} width={isList ? "medium" : "large"}>
+      <ErrorNote error={error ?? (isUpdating ? null : statusError)} />
+      <UpdateNotice onUpdating={setIsUpdating} />
+      {page === "home" && <Home state={state} status={status} search={search} />}
+      {isList && (
+        <Posts key={`${page} ${runs}`} list={page} tailors={state.config.tailor_cv} onDecision={onChange}>
+          {status && <Problems state={state} status={status} />}
+        </Posts>
+      )}
+      {page === "settings" && <Settings card={card} state={state} onState={onState} onChange={onChange} />}
+    </Layout>
   );
 }

@@ -11,14 +11,18 @@ import { Llm } from "../cards/Llm";
 import { Schedule } from "../cards/Schedule";
 import { Search } from "../cards/Search";
 import { Uninstall } from "../cards/Uninstall";
+import { useLanguage } from "../i18n";
+import { PageHeader } from "../ui";
 
 type Props = { card: string; state: State; onState: (state: State) => void; onChange: () => void };
 
 export function Settings({ card, onChange, ...props }: Props) {
+  const { t } = useLanguage();
   const { state } = props;
   useEffect(() => document.getElementById(card)?.scrollIntoView?.(), [card]);
   return (
     <>
+      <PageHeader title={t("nav.settings")} />
       <Applying {...props} />
       <div id="schedule">
         <Schedule state={state} onChange={onChange} />

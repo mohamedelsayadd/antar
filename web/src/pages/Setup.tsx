@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, type State } from "../api";
+import { api, type ApiError, type State } from "../api";
 import { About } from "../cards/About";
 import { Applying } from "../cards/Applying";
 import { Cv } from "../cards/Cv";
@@ -12,12 +12,25 @@ import { Schedule } from "../cards/Schedule";
 import { Search } from "../cards/Search";
 import { Button, Card, ErrorNote, useAction } from "../fields";
 import { Check, Choice } from "../form";
-import { useLanguage } from "../i18n";
+import { type Key, useLanguage } from "../i18n";
+import { Layout, Steps } from "../Sidebar";
 
 const STEPS = ["welcome", "about", "llm", "details", "search", "gmail", "linkedin", "applying", "done"] as const;
 type Step = (typeof STEPS)[number];
 type Mode = "quick" | "full";
-type Props = { state: State; onState: (state: State) => void; onChange: () => void; onFinish: () => void };
+type Props = { state: State; onState: (state: State) => void; onChange: () => void; onFinish: () => void; error: ApiError | null };
+
+const TITLES: Record<Step, Key> = {
+  welcome: "step.welcome",
+  about: "about.title",
+  llm: "llm.title",
+  details: "details.title",
+  search: "search.title",
+  gmail: "gmail.title",
+  linkedin: "linkedin.title",
+  applying: "applying.title",
+  done: "step.done",
+};
 
 const NEEDED: Partial<Record<Step, string[]>> = {
   welcome: ["accepted_risks"],
@@ -35,7 +48,7 @@ function isComplete(step: Step, state: State): boolean {
 
 export const isReady = (state: State) => STEPS.every((step) => isComplete(step, state));
 
-export function Setup({ state, onState, onChange, onFinish }: Props) {
+export function Setup({ state, onState, onChange, onFinish, error }: Props) {
   const { t } = useLanguage();
   const [number, setNumber] = useState(() => Math.max(0, STEPS.findIndex((step) => !isComplete(step, state))));
   const [mode, setMode] = useState<Mode>(() => (sessionStorage.getItem("antar_mode") as Mode) ?? "quick");
@@ -52,7 +65,8 @@ export function Setup({ state, onState, onChange, onFinish }: Props) {
   const saving = { state, onState, onDone };
 
   return (
-    <>
+    <Layout width="small" nav={<Steps titles={STEPS.map((name) => t(TITLES[name]))} current={number} />}>
+      <ErrorNote error={error} />
       <div>
         <p className="mb-2 font-medium">{t("setup.step", { number: number + 1, count: STEPS.length })}</p>
         <div
@@ -98,7 +112,7 @@ export function Setup({ state, onState, onChange, onFinish }: Props) {
           {t("action.back")}
         </Button>
       )}
-    </>
+    </Layout>
   );
 }
 

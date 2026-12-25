@@ -1,12 +1,16 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test, vi } from "vitest";
-import { CONFIG, fakeApi, open, POST, refuse, STATE } from "./testing";
+import { beforeEach, expect, test, vi } from "vitest";
+import { CONFIG, fakeApi, goTo, open, POST, refuse, STATE } from "./testing";
 
 const LIST = "GET /posts?list=waiting&page=1";
 const APPROVE = "POST /posts/k1/approve";
 const waiting = { "GET /state": STATE, [LIST]: { items: [POST], total: 1 } };
 const approve = () => userEvent.click(screen.getByRole("button", { name: "Approve and send" }));
+
+beforeEach(() => {
+  window.location.hash = "#/waiting";
+});
 
 test("edit, blocked by the check, corrected, sent", async () => {
   const calls = fakeApi({
@@ -67,11 +71,11 @@ test("applied and apply-yourself lists", async () => {
     "GET /posts?list=link&page=2": { items: [], total: 45 },
   });
   open();
-  await userEvent.click(await screen.findByRole("tab", { name: "Applied" }));
+  await goTo("Applied");
   expect(await screen.findByText("The sent email")).toBeTruthy();
   expect(screen.queryByRole("textbox")).toBeNull();
 
-  await userEvent.click(screen.getByRole("tab", { name: "Apply yourself" }));
+  await goTo("Apply yourself");
   const apply = await screen.findByRole("link", { name: "Apply here" }); // only one: the second address is not a web page
   expect(apply.getAttribute("href")).toBe("https://lnkd.in/ecJw-pGR");
   expect(apply.getAttribute("target")).toBe("_blank");
@@ -137,7 +141,7 @@ test("the CV for a job is written on the first click, then only downloaded", asy
     "POST /posts/k1/cv": task,
   });
   open();
-  await userEvent.click(await screen.findByRole("tab", { name: "Apply yourself" }));
+  await goTo("Apply yourself");
   const ready = await screen.findByRole("link", { name: "Download CV for this job" }); // k2 is there already
   expect(ready.getAttribute("href")).toBe("/api/posts/k2/cv");
   await userEvent.click(screen.getByRole("button", { name: "Download CV for this job" }));
@@ -157,7 +161,7 @@ test("a CV that could not be written says what to do", async () => {
     "POST /posts/k1/cv": { name: "cv-k1", state: "failed", link: "", result: {}, error: { code: "tailor_failed", value: "" } },
   });
   open();
-  await userEvent.click(await screen.findByRole("tab", { name: "Apply yourself" }));
+  await goTo("Apply yourself");
   await userEvent.click(await screen.findByRole("button", { name: "Download CV for this job" }));
   expect(await screen.findByText(/apply with your original CV/)).toBeTruthy();
 });
@@ -172,10 +176,10 @@ test("the CV that was sent can be downloaded, and without tailoring nothing is s
   open();
   await screen.findByLabelText("Email");
   expect(screen.queryByText("View CV")).toBeNull();
-  await userEvent.click(screen.getByRole("tab", { name: "Applied" }));
+  await goTo("Applied");
   expect((await screen.findByRole("link", { name: "Download the CV that was sent" })).getAttribute("href")).toBe(CV);
   expect(screen.getByText("This is your original CV.")).toBeTruthy();
-  await userEvent.click(screen.getByRole("tab", { name: "Apply yourself" }));
+  await goTo("Apply yourself");
   await screen.findByText("Show the job post");
   expect(screen.queryByText("Download CV for this job")).toBeNull();
 });

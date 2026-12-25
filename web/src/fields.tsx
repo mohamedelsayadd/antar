@@ -109,8 +109,14 @@ export function useAction() {
   return { busy, error, run };
 }
 
-export function ErrorNote({ error }: { error: { code: string; value: string } | null }) {
+type Problem = { code: string; value: string };
+
+export function useErrorText() {
   const { t, fromCode } = useLanguage();
-  if (!error) return null;
-  return <Notice look="bad">{fromCode("error", error.code, error.value) ?? t("error.failed")}</Notice>;
+  return ({ code, value }: Problem) => fromCode("error", code, value) ?? t("error.failed");
+}
+
+export function ErrorNote({ error }: { error: Problem | null }) {
+  const errorText = useErrorText();
+  return error && <Notice look="bad">{errorText(error)}</Notice>;
 }

@@ -1,4 +1,5 @@
-import { render } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
 import type { Config, Post, State, Status, Update } from "./api";
 import { App } from "./App";
@@ -61,3 +62,7 @@ export function open(language: "en" | "ar" = "en") {
     </LanguageProvider>,
   );
 }
+
+const menu = () => screen.findByRole("navigation", { name: /^(Main menu|القائمة الرئيسية)$/ });
+export const menuLink = async (name: string) => within(await menu()).getByRole("link", { name: new RegExp(`^${name}`) });
+export const goTo = async (name: string) => userEvent.click(await menuLink(name));
