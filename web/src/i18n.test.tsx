@@ -19,9 +19,11 @@ test("every text exists in both languages with the same placeholders", () => {
 });
 
 test("switching the language turns the page and is remembered", async () => {
+  window.location.hash = "#/waiting";
   fakeApi({ "GET /state": STATE, "GET /posts?list=waiting&page=1": { items: [POST], total: 1 } });
   const page = open("en");
-  await userEvent.click(await screen.findByRole("button", { name: "العربية" }));
+  await screen.findByLabelText("Email");
+  await userEvent.click(screen.getByRole("button", { name: "العربية" }));
   expect(document.documentElement.dir).toBe("rtl");
   expect(document.documentElement.lang).toBe("ar");
   expect(await screen.findByRole("button", { name: ar["action.approve"] })).toBeTruthy();

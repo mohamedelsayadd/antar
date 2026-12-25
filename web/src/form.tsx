@@ -1,7 +1,8 @@
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { api, type Config, type State } from "./api";
-import { Button, Card, ErrorNote, Field, useAction } from "./fields";
+import { Button, Card, COLUMN, ErrorNote, Field, useAction } from "./fields";
 import { type Key, useLanguage } from "./i18n";
+import { useToast } from "./toast";
 
 /** Every setup card gets these. With onDone it is a setup step, without it a section of the settings page. */
 export type CardProps = { state: State; onState: (state: State) => void; onDone?: () => void };
@@ -15,13 +16,17 @@ export function useConfigForm(names: readonly Name[], { state, onState, onDone }
   const { t } = useLanguage();
   const saved = Object.fromEntries(names.map((name) => [name, state.config[name]])) as Partial<Config>;
   const [values, setValues] = useState(saved);
-  const [isSaved, setIsSaved] = useState(false);
+  const toast = useToast();
   const { busy, error, run } = useAction();
+  const [followed, setFollowed] = useState(saved);
   // Follow what the server stored, but keep edits here while another card is saved.
-  useEffect(() => setValues(saved), [JSON.stringify(saved)]);
+  // Not in an effect: it also runs after the first paint, and would undo an edit made before that.
+  if (!isSame(followed, saved)) {
+    setFollowed(saved);
+    setValues(saved);
+  }
 
   function set(changes: Partial<Config>) {
-    setIsSaved(false);
     setValues((old) => ({ ...old, ...changes }));
   }
 
@@ -32,8 +37,8 @@ export function useConfigForm(names: readonly Name[], { state, onState, onDone }
     const changes = queries && !isSame(queries, saved.queries) ? values : rest;
     run(async () => {
       onState(await api<State>("PATCH", "/config", changes));
-      setIsSaved(true);
-      onDone?.();
+      if (onDone) onDone();
+      else toast(t("action.saved"));
     });
   }
 
@@ -42,7 +47,7 @@ export function useConfigForm(names: readonly Name[], { state, onState, onDone }
     return isEmpty(values[name]) ? t("invalid.empty") : t(INVALID[name] ?? "invalid.other");
   }
 
-  return { values, set, submit, problem, busy, error, isSaved: isSaved && isSame(values, saved), isStep: !!onDone };
+  return { values, set, submit, problem, busy, error, isStep: !!onDone };
 }
 
 const INVALID: Partial<Record<Name, Key>> = {
@@ -69,15 +74,12 @@ export function ConfigForm({
   const { t } = useLanguage();
   return (
     <Card title={title}>
-      <form noValidate onSubmit={form.submit} className="space-y-4">
+      <form noValidate onSubmit={form.submit} className={COLUMN}>
         {children}
         <ErrorNote error={form.error} />
-        <div className="flex items-center gap-3">
-          <Button type="submit" disabled={form.busy || disabled}>
-            {t(form.busy ? "action.working" : form.isStep ? "action.continue" : "action.save")}
-          </Button>
-          {form.isSaved && !form.isStep && <span role="status">{t("action.saved")}</span>}
-        </div>
+        <Button type="submit" disabled={form.busy || disabled}>
+          {t(form.busy ? "action.working" : form.isStep ? "action.continue" : "action.save")}
+        </Button>
       </form>
     </Card>
   );
@@ -156,10 +158,10 @@ export function Check({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="flex items-start gap-3">
+    <label className="flex items-start gap-3 text-sm">
       <input
         type="checkbox"
-        className="mt-1 size-5 shrink-0 accent-brand"
+        className="size-5 shrink-0 accent-primary"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
       />
@@ -181,24 +183,24 @@ export function Choice<T extends string>({
 }) {
   return (
     <fieldset className="space-y-2">
-      <legend className="mb-2 font-medium">{label}</legend>
+      <legend className="mb-2 text-sm font-medium">{label}</legend>
       {options.map((option) => (
         <label
           key={option.value}
-          className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${
-            option.value === value ? "border-brand bg-brand/5" : "border-slate-300"
+          className={`flex cursor-pointer items-start gap-3 rounded-lg border p-4 text-sm transition-colors ${
+            option.value === value ? "border-primary bg-active" : "border-line hover:border-control"
           }`}
         >
           <input
             type="radio"
             name={label}
-            className="mt-1 size-4 shrink-0 accent-brand"
+            className="mt-0.5 size-4 shrink-0 accent-primary"
             checked={option.value === value}
             onChange={() => onChange(option.value)}
           />
           <span>
             <span className="font-medium">{option.label}</span>
-            {option.hint && <span className="block text-sm text-slate-600">{option.hint}</span>}
+            {option.hint && <span className="block text-sm text-muted">{option.hint}</span>}
           </span>
         </label>
       ))}

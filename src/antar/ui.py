@@ -351,6 +351,11 @@ def posts(
     return approvals.page(config.load(), name, page)
 
 
+@api.get("/stats")
+def stats(days: Literal["7", "30"] = "7") -> dict[str, Any]:
+    return approvals.stats(int(days))
+
+
 @api.post("/posts/{key}/approve")
 def approve(
     key: str,

@@ -1,6 +1,6 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import type { State } from "./api";
 import { CONFIG, fakeApi, open, refuse, STATE } from "./testing";
 
@@ -14,12 +14,6 @@ const EMPTY: State = {
   gmail: { address: "", saved: false },
   schedule: false,
 };
-
-beforeEach(() => {
-  sessionStorage.clear();
-  window.location.hash = "";
-  window.scrollTo = () => {};
-});
 
 /** A small server: config changes are stored, and the steps succeed at once. */
 function server(state: State) {
@@ -54,7 +48,7 @@ function server(state: State) {
   });
 }
 
-test("quick setup from the first page to the dashboard", async () => {
+test("quick setup from the first page to Home", async () => {
   const calls = server(EMPTY);
   const saved = () => calls.findLast((c) => c.request === "PATCH /config")?.body;
   open();
@@ -92,7 +86,7 @@ test("quick setup from the first page to the dashboard", async () => {
   expect(screen.getByRole("link", { name: "Open 2-Step Verification" }).getAttribute("href")).toBe(
     "https://myaccount.google.com/signinoptions/twosv",
   );
-  expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  expect(within(screen.getByRole("main")).getAllByRole("listitem")).toHaveLength(2);
   await userEvent.type(password, "abcd efgh");
   await click("Connect");
   await waitFor(() => expect(password.value).toBe(""));
@@ -106,7 +100,7 @@ test("quick setup from the first page to the dashboard", async () => {
   expect(((await screen.findByLabelText(/Ask me before applying/)) as HTMLInputElement).checked).toBe(true);
   await click("Continue");
   await click("Start");
-  await screen.findByRole("tab", { name: /Waiting for approval/ });
+  await screen.findByRole("button", { name: "Run now" });
   expect(calls.some((c) => c.request === "PUT /schedule")).toBe(true);
 }, 20_000);
 

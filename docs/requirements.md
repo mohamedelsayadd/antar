@@ -114,6 +114,14 @@ Out of scope (MVP):
 - **Update and uninstall** are done by a copy of `helper.py`, with the Python outside the tool's environment, after Antar has ended: Windows locks the files of running programs. The new server keeps the port and the token, so the open page continues.
 - **On the page:** a status line, Run now (outside active hours too; every limit applies), an update notice, and a Start button at the end of setup. The schedule is never turned on by the installer.
 
+## v0.6: professional UI
+- **Layout:** a sidebar with Home, Waiting for approval, Applied, Apply yourself and Settings, each with its own address. During setup it lists the steps. On phones it is a menu.
+- **Home:** a greeting, the last and next search, Run now, three numbers and a chart of the applied, apply yourself and skipped posts per day.
+- **`GET /api/stats?days=7|30`:** days are those of the computer's timezone. Applied posts count on the day the email was sent, the others on the day of the decision. "This week" is the last 7 days.
+- **Themes:** light and dark, from the system until the user chooses. Colours are tokens in `web/src/style.css`; a test checks their contrast (WCAG AA).
+- **No new dependency:** the chart is our own, because Recharts would add more JavaScript than the whole page has.
+- **Review by eye:** `scripts/screenshots.py` takes pictures of every screen, in both themes and languages, with invented data.
+
 ## Decided (former open questions)
 - LinkedIn code: vendor only login + `search_posts` from upstream.
 - Store: SQLite. License: MIT + upstream NOTICE.

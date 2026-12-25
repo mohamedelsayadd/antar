@@ -3,7 +3,7 @@
 import sqlite3
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from antar import config
 
@@ -112,6 +112,18 @@ def waiting(conn: sqlite3.Connection) -> int:
     """Drafts that the user has not decided yet."""
     query = "SELECT count(*) FROM posts WHERE status = 'pending' AND approval = 'waiting'"
     return conn.execute(query).fetchone()[0]
+
+
+def per_day(conn: sqlite3.Connection, first: date) -> list[sqlite3.Row]:
+    """Posts by status and local day since `first`: the day an application left, or the day a post was decided."""
+    query = """
+        SELECT date(CASE status WHEN 'applied' THEN sent_at ELSE updated_at END, 'localtime') AS day,
+               status, count(*) AS number
+        FROM posts
+        WHERE status IN ('applied', 'link', 'skipped') AND day >= ?
+        GROUP BY day, status
+    """
+    return conn.execute(query, (first.isoformat(),)).fetchall()
 
 
 def address_used(conn: sqlite3.Connection, address: str) -> bool:

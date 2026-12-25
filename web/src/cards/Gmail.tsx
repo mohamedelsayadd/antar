@@ -42,15 +42,20 @@ export function Gmail({ state, onState, onDone }: CardProps) {
   return (
     <Card title={t("gmail.title")}>
       <p>{t("gmail.text")}</p>
-      <ol className="list-decimal space-y-5 ps-6">
-        {GUIDE.map(({ title, text, link, href, image }) => (
-          <li key={title} className="space-y-2">
-            <h3 className="font-medium">{t(title)}</h3>
-            <p>{t(text)}</p>
-            {image && <img src={image} alt="" className="rounded-lg border border-slate-300" />}
-            <ButtonLink look="plain" href={href}>
-              {t(link)}
-            </ButtonLink>
+      <ol className="space-y-6">
+        {GUIDE.map(({ title, text, link, href, image }, index) => (
+          <li key={title} className="flex gap-4">
+            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-active text-xs font-semibold text-on-active">
+              {index + 1}
+            </span>
+            <div className="space-y-2">
+              <h3 className="font-semibold">{t(title)}</h3>
+              <p className="text-muted">{t(text)}</p>
+              {image && <img src={image} alt="" className="rounded-lg border border-line" />}
+              <ButtonLink look="plain" href={href}>
+                {t(link)}
+              </ButtonLink>
+            </div>
           </li>
         ))}
       </ol>

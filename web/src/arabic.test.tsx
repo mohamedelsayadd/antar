@@ -1,8 +1,8 @@
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, test } from "vitest";
+import { expect, test } from "vitest";
 import ar from "./ar.json";
-import { CONFIG, fakeApi, open, POST, STATE, STATUS } from "./testing";
+import { CONFIG, fakeApi, goTo, open, POST, STATE, STATS, STATUS } from "./testing";
 
 const NAMES = /antar ui|antar\.log|ChatGPT|Claude|Anthropic|API|Gmail|Google|PDF|Pro|Max/g;
 
@@ -19,13 +19,7 @@ function untranslated(): string[] {
   return texts.filter((text) => /[A-Za-z]{2,}/.test(text.replace(NAMES, "")));
 }
 
-beforeEach(() => {
-  sessionStorage.clear();
-  window.location.hash = "";
-  window.scrollTo = () => {};
-});
-
-test("the dashboard has no English text", async () => {
+test("home and the lists have no English text", async () => {
   const item = { ...POST, sent_at: "2026-12-24T10:00:00+00:00" };
   fakeApi({
     "GET /state": { ...STATE, config: { ...CONFIG, tailor_cv: true }, llm: "expired", linkedin: "expired", schedule: false },
@@ -36,6 +30,7 @@ test("the dashboard has no English text", async () => {
       last_result: { counts: { applied: 1, pending: 1, link: 1, skipped: 1, failed: 1 }, warnings: 1 },
       next_run: "2999-01-01T00:00:00+00:00",
     },
+    "GET /stats?days=7": { ...STATS, days: STATS.days.map((day) => ({ ...day, applied: 1, link: 1, skipped: 1 })) },
     "GET /update": { current: "0.5.0", latest: "0.6.0", available: true, failed: true },
     "GET /task": { name: "cv-k1", state: "running", link: "", result: {}, error: null },
     "GET /posts?list=waiting&page=1": {
@@ -46,10 +41,14 @@ test("the dashboard has no English text", async () => {
     "GET /posts?list=link&page=1": { items: [{ ...item, apply_url: "https://lnkd.in/x" }], total: 1 },
   });
   open("ar");
+  await screen.findByText(ar["problem.llm"]);
+  fireEvent.focus(await screen.findByRole("group")); // with the numbers of a day
+  expect(untranslated()).toEqual([]);
+  await goTo(ar["tab.waiting"]);
   await screen.findAllByRole("button", { name: ar["action.approve"] });
   expect(untranslated()).toEqual([]);
   for (const tab of ["tab.applied", "tab.link"] as const) {
-    await userEvent.click(screen.getByRole("tab", { name: ar[tab] }));
+    await goTo(ar[tab]);
     await screen.findByText(tab === "tab.applied" ? ar["post.signature"] : ar["post.apply"]);
     expect(untranslated()).toEqual([]);
   }

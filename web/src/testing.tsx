@@ -1,6 +1,7 @@
-import { render } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { vi } from "vitest";
-import type { Config, Post, State, Status, Update } from "./api";
+import type { Config, Post, State, Stats, Status, Update } from "./api";
 import { App } from "./App";
 import { LanguageProvider } from "./i18n";
 
@@ -25,8 +26,11 @@ export const STATUS: Status = {
 
 const UPDATE: Update = { current: "0.3.0", latest: "", available: false, failed: false };
 
+const NOTHING = Array.from({ length: 7 }, (_, n) => ({ date: `2026-12-${19 + n}`, applied: 0, link: 0, skipped: 0 }));
+export const STATS: Stats = { days: NOTHING, applied_week: 0, waiting: 1, link: 0 };
+
 /** What every page asks for by itself. */
-const DEFAULTS = { "GET /status": STATUS, "GET /update": UPDATE, "GET /task": null };
+const DEFAULTS = { "GET /stats?days=7": STATS, "GET /status": STATUS, "GET /update": UPDATE, "GET /task": null };
 
 export const POST: Post = {
   key: "k1", company: "Nile Labs", role: "AI Engineer", author: "Mona", text: "We are hiring. hr@x.com",
@@ -47,7 +51,7 @@ export function fakeApi(own: Record<string, Answer>) {
     calls.push({ request, body });
     if (!(request in answers)) throw new Error(`Unexpected request: ${request}`);
     const answer = answers[request];
-    const result = typeof answer === "function" ? answer(body) : answer;
+    const result = typeof answer === "function" ? await answer(body) : answer;
     return result instanceof Response ? result : new Response(JSON.stringify(result));
   });
   return calls;
@@ -61,3 +65,7 @@ export function open(language: "en" | "ar" = "en") {
     </LanguageProvider>,
   );
 }
+
+const menu = () => screen.findByRole("navigation", { name: /^(Main menu|القائمة الرئيسية)$/ });
+export const menuLink = async (name: string) => within(await menu()).getByRole("link", { name: new RegExp(`^${name}`) });
+export const goTo = async (name: string) => userEvent.click(await menuLink(name));

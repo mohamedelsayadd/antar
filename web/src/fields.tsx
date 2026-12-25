@@ -1,14 +1,18 @@
 import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, useId, useState } from "react";
 import { ApiError } from "./api";
 import { useLanguage } from "./i18n";
+import { Icon, type IconName } from "./icons";
 
-const INPUT = "mt-1 w-full rounded-lg border bg-white px-3 py-2 disabled:bg-slate-100";
+export const INPUT =
+  "mt-1.5 w-full rounded-lg border bg-surface px-3 py-2 text-base sm:text-sm disabled:bg-subtle disabled:text-muted";
 
-const BUTTON = "rounded-lg px-4 py-2 font-medium disabled:opacity-50";
+const BUTTON =
+  "inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50";
 const LOOKS = {
-  primary: "bg-brand text-white hover:bg-brand/90",
-  plain: "border border-slate-300 bg-white hover:bg-slate-50",
-  danger: "border border-red-300 bg-white text-red-700 hover:bg-red-50",
+  primary: "border border-transparent bg-primary text-on-primary not-disabled:hover:bg-primary-hover",
+  plain: "border border-line bg-surface shadow-card not-disabled:hover:bg-subtle",
+  gold: "border border-transparent bg-badge text-on-badge not-disabled:hover:bg-badge/90",
+  danger: "border border-line bg-surface text-bad not-disabled:hover:bg-bad-bg",
 };
 type Look = keyof typeof LOOKS;
 
@@ -22,31 +26,48 @@ type LinkProps = { look?: Look; href: string; download?: boolean; children: Reac
 export function ButtonLink({ look = "primary", href, download, children }: LinkProps) {
   const target = download ? { download: "" } : { target: "_blank", rel: "noopener noreferrer" };
   return (
-    <a href={href} {...target} className={`inline-block ${BUTTON} ${LOOKS[look]}`}>
+    <a href={href} {...target} className={`${BUTTON} ${LOOKS[look]}`}>
       {children}
+      <Icon name={download ? "download" : "link"} className="size-4" />
     </a>
   );
 }
 
-export function Card({ title, children }: { title?: ReactNode; children: ReactNode }) {
+/** Rows under each other; buttons keep their own width. */
+export const COLUMN = "flex flex-col gap-5 *:min-w-0 [&>button]:self-start";
+
+type CardProps = { title?: ReactNode; note?: ReactNode; aside?: ReactNode; children: ReactNode };
+
+export function Card({ title, note, aside, children }: CardProps) {
   return (
-    <section className="space-y-4 rounded-2xl bg-white p-5 shadow-sm sm:p-6">
-      {title && <h2 className="text-lg font-semibold">{title}</h2>}
+    <section className={`${COLUMN} rounded-xl border border-line bg-surface p-5 text-sm shadow-card md:p-6`}>
+      {title && (
+        <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+          <div className="min-w-0 sm:flex-1">
+            <h2 className="text-lg font-semibold text-pretty">{title}</h2>
+            {note && <p className="mt-0.5 text-muted">{note}</p>}
+          </div>
+          {aside}
+        </header>
+      )}
       {children}
     </section>
   );
 }
 
-export function Notice({ look = "info", children }: { look?: "info" | "good" | "warning" | "bad"; children: ReactNode }) {
-  const looks = {
-    info: "border-slate-300 bg-slate-50",
-    good: "border-emerald-300 bg-emerald-50 text-emerald-900",
-    warning: "border-amber-300 bg-amber-50 text-amber-950",
-    bad: "border-red-300 bg-red-50 text-red-900",
-  };
+const NOTICES: Record<"info" | "good" | "warning" | "bad", { icon: IconName; box: string; mark: string }> = {
+  info: { icon: "info", box: "border-line bg-subtle", mark: "text-muted" },
+  good: { icon: "check", box: "border-good/25 bg-good-bg", mark: "text-good" },
+  warning: { icon: "warning", box: "border-warn/25 bg-warn-bg", mark: "text-warn" },
+  bad: { icon: "warning", box: "border-bad/25 bg-bad-bg", mark: "text-bad" },
+};
+
+export function Notice({ look = "info", children }: { look?: keyof typeof NOTICES; children: ReactNode }) {
+  const { icon, box, mark } = NOTICES[look];
   return (
-    <div role={look === "bad" ? "alert" : "status"} className={`rounded-lg border px-4 py-3 ${looks[look]}`}>
-      {children}
+    <div role={look === "bad" ? "alert" : "status"} className={`flex gap-3 rounded-lg border px-4 py-3 text-sm ${box}`}>
+      <Icon name={icon} className={`size-5 ${mark}`} />
+      <div className="min-w-0 grow">{children}</div>
     </div>
   );
 }
@@ -66,7 +87,7 @@ export function Field({
     dir: "auto",
     "aria-invalid": !!error,
     "aria-describedby": hint || error ? `${id}-note` : undefined,
-    className: `${INPUT} ${error ? "border-red-500" : "border-slate-300"}`,
+    className: `${INPUT} ${multiline ? "field-sizing-content max-h-128 min-h-24 leading-relaxed" : ""} ${error ? "border-bad" : "border-control/60 hover:border-control"}`,
     ...props,
   };
   return (
@@ -74,9 +95,9 @@ export function Field({
       <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
-      {multiline ? <textarea rows={8} {...shared} /> : <input {...shared} />}
+      {multiline ? <textarea rows={4} {...shared} /> : <input {...shared} />}
       {(error || hint) && (
-        <p id={`${id}-note`} className={`mt-1 text-sm ${error ? "text-red-700" : "text-slate-600"}`}>
+        <p id={`${id}-note`} className={`mt-1 text-sm ${error ? "text-bad" : "text-muted"}`}>
           {error || hint}
         </p>
       )}
@@ -102,8 +123,14 @@ export function useAction() {
   return { busy, error, run };
 }
 
-export function ErrorNote({ error }: { error: { code: string; value: string } | null }) {
+type Problem = { code: string; value: string };
+
+export function useErrorText() {
   const { t, fromCode } = useLanguage();
-  if (!error) return null;
-  return <Notice look="bad">{fromCode("error", error.code, error.value) ?? t("error.failed")}</Notice>;
+  return ({ code, value }: Problem) => fromCode("error", code, value) ?? t("error.failed");
+}
+
+export function ErrorNote({ error }: { error: Problem | null }) {
+  const errorText = useErrorText();
+  return error && <Notice look="bad">{errorText(error)}</Notice>;
 }

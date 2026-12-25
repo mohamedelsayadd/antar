@@ -59,6 +59,10 @@ export type Status = {
   cooldown_until: string;
 };
 
+/** `date` is a local day such as 2026-12-25. */
+export type Day = { date: string; applied: number; link: number; skipped: number };
+export type Stats = { days: Day[]; applied_week: number; waiting: number; link: number };
+
 export type Update = { current: string; latest: string; available: boolean; failed: boolean };
 
 /** An object, so that tests can replace it. */

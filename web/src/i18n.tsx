@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext, useLayoutEffect, useState } from "react";
+import { saveChoice, savedChoice } from "./cookie";
 import ar from "./ar.json";
 import en from "./en.json";
 
@@ -7,12 +8,9 @@ export type Key = keyof typeof en;
 type Translate = (key: Key, values?: Record<string, string | number>) => string;
 
 const DICTIONARIES: Record<Language, Record<Key, string>> = { en, ar };
-const YEAR = 60 * 60 * 24 * 365;
 
-/** A cookie, because localStorage is lost when Antar starts on another port. */
 export function savedLanguage(): Language {
-  const saved = /(?:^|; )antar_lang=(en|ar)/.exec(document.cookie)?.[1];
-  return (saved as Language) ?? (navigator.language.startsWith("ar") ? "ar" : "en");
+  return savedChoice("lang", ["en", "ar"]) ?? (navigator.language.startsWith("ar") ? "ar" : "en");
 }
 
 const Context = createContext<{ language: Language; setLanguage: (language: Language) => void } | null>(null);
@@ -23,7 +21,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     document.documentElement.lang = language;
     document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
     document.title = DICTIONARIES[language]["app.title"];
-    document.cookie = `antar_lang=${language}; path=/; max-age=${YEAR}; SameSite=Strict`;
+    saveChoice("lang", language);
   }, [language]);
   return <Context value={{ language, setLanguage }}>{children}</Context>;
 }
@@ -40,10 +38,16 @@ export function useLanguage() {
     return key in dictionary ? t(key as Key, { value }) : undefined;
   }
 
+  const locale = language === "ar" ? "ar-EG-u-nu-latn" : "en-GB"; // the texts use the digits 0-9 too
+
   function date(iso: string): string {
-    const locale = language === "ar" ? "ar-EG" : "en-GB";
     return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
   }
 
-  return { language, setLanguage, t, fromCode, date };
+  /** For a day without a time. At noon it is the same day in every timezone and on days when the clock changes. */
+  function day(date: string, format: Intl.DateTimeFormatOptions): string {
+    return new Intl.DateTimeFormat(locale, format).format(new Date(`${date}T12:00`));
+  }
+
+  return { language, setLanguage, t, fromCode, date, day };
 }
