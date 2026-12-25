@@ -22,7 +22,12 @@ SEARCH_HELP = (
     "Search LinkedIn posts from the last 24 hours. `queries` are numbers from the QUERIES list; pass all of them in "
     "one call. Returns the candidate's profile and only new posts, or says there are none."
 )
-RECORD_HELP = "Record link or skip for posts. Call once with every post you will not email. Give a one-line reason."
+RECORD_HELP = (
+    "Record link or skip for posts. Call once with every post you will not email. `reason` is one short, plain line "
+    "for the candidate. For link it says why the job fits and how to apply, such as 'Remote AI Engineer, worldwide. "
+    "Apply through their form.' Never put a URL in it. `apply_url` is the address where the candidate applies, copied "
+    "exactly from the post text; leave it empty if the post has none."
+)
 SEND_HELP = (
     "Send one application email with the CV attached. `to` must be an address listed for that post. `evidence` holds "
     "an exact quote from the profile or CV for each claim in the body. Returns sent, queued, refused, or problems to "
@@ -38,6 +43,7 @@ class Decision(BaseModel):
     reason: str
     role: str = ""
     company: str = ""
+    apply_url: str = ""
 
 
 def add_alert(conn: sqlite3.Connection, text: str) -> None:
@@ -213,7 +219,7 @@ class Toolbox:
             self.searched.add(number)
             query = self.cfg.queries[number]
             try:
-                text, slugs = linkedin.search_posts(page, query, self.cfg.max_pages)
+                text, urns, slugs = linkedin.search_posts(page, query, self.cfg.max_pages)
             except linkedin.SessionExpired as e:
                 self._session_expired(str(e))
                 return
@@ -227,7 +233,7 @@ class Toolbox:
                     self._page_closed()
                     return
                 continue
-            self._store(query, text, slugs)
+            self._store(query, text, urns, slugs)
 
     def _page_closed(self) -> None:
         """The browser is opened again once in a run."""
@@ -236,15 +242,17 @@ class Toolbox:
             self.warnings.append("The browser closed twice, so Antar stopped searching in this run.")
         self.browser_closed = True
 
-    def _store(self, query: str, text: str, slugs: list[str]) -> None:
+    def _store(self, query: str, text: str, urns: list[tuple[str, str]], slugs: list[str]) -> None:
         found = posts.parse_posts(text)
+        links = posts.links_by_key(urns)
         if not found and "no results" not in text.lower():
             self.warnings.append(f"No posts recognised for: {query}. LinkedIn's language must be English.")
         added = rejected = 0
         with db.connect() as conn:
             for post in found:
                 reason = posts.reject_reason(post, self.cfg)
-                row = {**post, "query": query, "link": posts.match_link(post, slugs)}
+                link = links.get(post["key"]) or posts.match_link(post, slugs)
+                row = {**post, "query": query, "link": link}
                 if db.add_post(conn, row, "skipped" if reason else "new", reason):
                     added += 1
                     rejected += bool(reason)
@@ -277,12 +285,14 @@ class Toolbox:
         refused = []
         with db.connect() as conn:
             for item in decisions:
-                if not self._open_post(conn, item.post_id):
+                row = self._open_post(conn, item.post_id)
+                if not row:
                     refused.append(item.post_id)
                     continue
                 db.update_post(
                     conn, item.post_id, status="link" if item.decision == "link" else "skipped",
                     reason=item.reason[:200], role=item.role[:100], company=item.company[:100],
+                    apply_url=item.apply_url if posts.has_url(row["body"], item.apply_url) else "",
                 )  # fmt: skip
                 logger.info("Post %s: %s (%s)", item.post_id, item.decision, item.reason[:200])
         saved = f"Saved {len(decisions) - len(refused)}."

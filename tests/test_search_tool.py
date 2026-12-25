@@ -95,6 +95,15 @@ def test_a_browser_that_closes_twice_stops_the_search(box, site):
     assert "The browser closed twice" in box.warnings[-1]
 
 
+def test_a_post_gets_its_own_permalink(box, site):
+    site.results[Q[0]] = [("Mona", "AI Engineer in Cairo"), ("Omar", "AI Engineer remote")]
+    site.urns = [("Feed post\nOmar\n1h •\nAI Engineer remote", "urn:li:activity:73")]
+    search(box, 0)
+    with db.connect() as conn:
+        links = {row["author"]: row["link"] for row in db.with_status(conn, "new")}
+    assert links == {"Mona": "", "Omar": "https://www.linkedin.com/feed/update/urn:li:activity:73"}
+
+
 def test_unknown_layout_is_reported(box, site):
     site.results[Q[0]] = "Publication du fil d'actualité ..."
     search(box, 0)

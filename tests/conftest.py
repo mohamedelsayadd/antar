@@ -115,6 +115,7 @@ class FakeLinkedIn:
         self.results = {}
         self.searched = []
         self.closes = set()
+        self.urns = []
         self.opened = 0
         self.active = 0
         self.signed_in = True
@@ -139,8 +140,9 @@ class FakeLinkedIn:
         if isinstance(result, Exception):
             raise result
         if isinstance(result, str):
-            return result, []
-        return "".join(f"Feed post\n{author}\n1h •\n{body}\n" for author, body in result) or "No results found", []
+            return result, self.urns, []
+        text = "".join(f"Feed post\n{author}\n1h •\n{body}\n" for author, body in result) or "No results found"
+        return text, self.urns, []
 
 
 @pytest.fixture

@@ -21,7 +21,7 @@ export const STATE: State = {
 
 export const POST: Post = {
   key: "k1", company: "Nile Labs", role: "AI Engineer", author: "Mona", text: "We are hiring. hr@x.com",
-  link: "https://www.linkedin.com/posts/x", to: "hr@x.com", subject: "AI Engineer", body: "Hello",
+  link: "https://www.linkedin.com/posts/x", apply_url: "", to: "hr@x.com", subject: "AI Engineer", body: "Hello",
   reason: "Same stack", approval: "waiting", sent_at: null, expires_at: "2026-12-27T10:00:00+00:00",
 };
 

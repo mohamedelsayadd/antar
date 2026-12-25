@@ -56,6 +56,7 @@ export type Post = {
   author: string;
   text: string;
   link: string;
+  apply_url: string;
   to: string;
   subject: string;
   body: string;

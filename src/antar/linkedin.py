@@ -2,7 +2,8 @@
 
 Modified from mcp-server-linkedin v4.33.0 (commit 8f12c5c), Copyright 2025-2026 Daniel Sticker,
 Apache License 2.0 (see LICENSE-APACHE and NOTICE). Changes: reduced to post search and manual
-sign-in, ported to the synchronous API, "Load more" and permalink fixes, stops on throttled pages.
+sign-in, ported to the synchronous API, "Load more" and permalink fixes, stops on throttled pages, post URNs
+read per search result.
 """
 
 import logging
@@ -36,6 +37,21 @@ _PERMALINK = re.compile(
 )
 _READABLE = ("text/html", "application/json", "application/vnd.linkedin.normalized+json")
 _PAGINATION_PATH = "/rsc-action/actions/pagination"
+# Each result's text with its own URN. A post that embeds another one names two URNs and is left out: never guess.
+_POST_URNS = r"""() => {
+  const main = document.querySelector('main');
+  const posts = new Map();
+  for (const element of main?.querySelectorAll('[data-urn],[data-id]') ?? []) {
+    const urn = [element.dataset.urn, element.dataset.id].find(
+      value => /^urn:li:(activity|share|ugcPost):\d+$/.test(value ?? ''));
+    if (!urn) continue;
+    const count = node => node.innerText.split('Feed post').length - 1;
+    let post = element;
+    while (post.parentElement !== main && count(post.parentElement) <= 1) post = post.parentElement;
+    if (count(post) === 1) posts.set(post, (posts.get(post) ?? new Set()).add(urn));
+  }
+  return [...posts].filter(([, urns]) => urns.size === 1).map(([post, urns]) => [post.innerText, [...urns][0]]);
+}"""
 _FOOTER = [
     re.compile(r"^About\n+(?:Accessibility|Talent Solutions)", re.M),
     re.compile(r"^(?:More profiles for you|Explore premium profiles)$", re.M),
@@ -122,8 +138,8 @@ def search_url(query: str) -> str:
     )
 
 
-def search_posts(page: Page, query: str, max_pages: int) -> tuple[str, list[str]]:
-    """Return the visible text of the newest results and the permalink slugs seen while loading."""
+def search_posts(page: Page, query: str, max_pages: int) -> tuple[str, list[tuple[str, str]], list[str]]:
+    """Return the visible text of the newest results, (text, URN) of posts that name one, and the permalink slugs."""
     responses: list[Response] = []
 
     def remember(response: Response) -> None:
@@ -144,11 +160,12 @@ def search_posts(page: Page, query: str, max_pages: int) -> tuple[str, list[str]
         _check(page, responses)
         clicks = _load_more(page, responses, max_pages * CLICKS_PER_PAGE)
         text = page.evaluate("document.querySelector('main')?.innerText || ''")
+        urns = [(post, urn) for post, urn in page.evaluate(_POST_URNS)]
         slugs = _permalinks(page, responses)
     finally:
         page.remove_listener("response", remember)
     logger.info("LinkedIn page read: %d clicks of at most %d", clicks, max_pages * CLICKS_PER_PAGE)
-    return _strip_footer(text), slugs
+    return _strip_footer(text), urns, slugs
 
 
 def _check_status(responses: list[Response]) -> None:

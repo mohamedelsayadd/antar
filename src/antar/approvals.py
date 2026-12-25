@@ -4,7 +4,7 @@ import logging
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
-from antar import config, db, guard, job, tools
+from antar import config, db, guard, job, posts, tools
 from antar.config import Config, UserError
 
 PAGE_SIZE = 20
@@ -79,10 +79,11 @@ def page(cfg: Config, name: str, number: int) -> dict[str, object]:
 
 
 def _view(cfg: Config, row: sqlite3.Row) -> dict[str, object]:
-    names = ("key", "company", "role", "author", "link", "subject", "reason", "status", "approval", "sent_at")
+    names = ("key", "company", "role", "author", "apply_url", "subject", "reason", "status", "approval", "sent_at")
     expires = datetime.fromisoformat(row["updated_at"]) + timedelta(days=cfg.pending_max_days)
     return {
         **{name: row[name] for name in names},
+        "link": row["link"] or posts.search_link(row["author"], row["body"]),
         "text": row["body"],
         "to": row["recipient"] or row["to_email"],
         "body": row["email_body"],
