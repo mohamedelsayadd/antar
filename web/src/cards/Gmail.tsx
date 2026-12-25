@@ -1,16 +1,23 @@
 import { useState } from "react";
 import { api, type State } from "../api";
-import { Button, Card, ErrorNote, Field, Notice, useAction } from "../fields";
+import { Button, ButtonLink, Card, ErrorNote, Field, Notice, useAction } from "../fields";
 import { type CardProps, Continue } from "../form";
 import { type Key, useLanguage } from "../i18n";
 
-const LINK = "https://myaccount.google.com/apppasswords";
-/** To show a screenshot under a step, import it and set `image`. */
-const GUIDE: { text: Key; image?: string }[] = [
-  { text: "gmail.step1" },
-  { text: "gmail.step2" },
-  { text: "gmail.step3" },
-  { text: "gmail.step4" },
+/** To show a screenshot in a step, import it and set `image`. */
+const GUIDE: { title: Key; text: Key; link: Key; href: string; image?: string }[] = [
+  {
+    title: "gmail.step1",
+    text: "gmail.step1_text",
+    link: "gmail.step1_link",
+    href: "https://myaccount.google.com/signinoptions/twosv",
+  },
+  {
+    title: "gmail.step2",
+    text: "gmail.step2_text",
+    link: "gmail.step2_link",
+    href: "https://myaccount.google.com/apppasswords",
+  },
 ];
 
 export function Gmail({ state, onState, onDone }: CardProps) {
@@ -35,18 +42,18 @@ export function Gmail({ state, onState, onDone }: CardProps) {
   return (
     <Card title={t("gmail.title")}>
       <p>{t("gmail.text")}</p>
-      <ol className="list-decimal space-y-2 ps-6">
-        {GUIDE.map(({ text, image }) => (
-          <li key={text}>
-            {t(text)}
-            {image && <img src={image} alt="" className="mt-2 rounded-lg border border-slate-300" />}
+      <ol className="list-decimal space-y-5 ps-6">
+        {GUIDE.map(({ title, text, link, href, image }) => (
+          <li key={title} className="space-y-2">
+            <h3 className="font-medium">{t(title)}</h3>
+            <p>{t(text)}</p>
+            {image && <img src={image} alt="" className="rounded-lg border border-slate-300" />}
+            <ButtonLink look="plain" href={href}>
+              {t(link)}
+            </ButtonLink>
           </li>
         ))}
       </ol>
-      <a href={LINK} target="_blank" rel="noopener noreferrer" className="block font-medium text-brand underline">
-        {t("gmail.link")}
-      </a>
-      <Notice>{t("gmail.two_step")}</Notice>
       <Field
         type="email"
         label={t("gmail.address")}

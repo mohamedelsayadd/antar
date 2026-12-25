@@ -54,6 +54,29 @@ def test_report_due(cfg, cairo):
     assert not due(datetime(2026, 10, 29, 23, 31), datetime(2026, 10, 30, 9, 0))
 
 
+@pytest.mark.parametrize(
+    "now,last_run,expected",
+    [
+        (at(10, 20), at(9, 5), at(10, 20)),
+        (at(10, 20), at(10, 5), at(11)),
+        (at(5, 0), at(23, 5, day=23), at(8)),
+        (at(23, 30), at(23, 5), at(8, day=25)),
+        (at(23, 30), None, at(23, 30)),
+        # The clock goes back at midnight after 29 October 2026, so there is a second 23:00.
+        (datetime(2026, 10, 29, 23, 30, tzinfo=timezone(timedelta(hours=3))),
+         datetime(2026, 10, 29, 23, 5, tzinfo=timezone(timedelta(hours=3))),
+         datetime(2026, 10, 29, 23, tzinfo=LOCAL)),
+    ],
+)  # fmt: skip
+def test_next_run(cfg, cairo, now, last_run, expected):
+    assert schedule.next_run(cfg, db.iso(last_run) if last_run else "", now) == expected
+
+
+def test_next_run_once_a_day(cfg, cairo):
+    cfg.active_hours = [9, 9]
+    assert schedule.next_run(cfg, db.iso(at(9, 5)), at(9, 30)) == at(9, day=25)
+
+
 @pytest.fixture
 def clock(cairo, monkeypatch):
     """A fake clock that time.sleep moves forward."""
@@ -149,3 +172,28 @@ def test_an_idle_tick_does_not_load_the_agent():
     code = "import antar.__main__, antar.schedule, sys; print([m for m in sys.modules if m.startswith('langchain')])"
     result = subprocess.run([sys.executable, "-c", code], env=os.environ, capture_output=True, text=True, check=True)
     assert result.stdout.strip() == "[]"
+
+
+def test_a_tick_during_an_update_or_another_tick_loads_nothing_and_ends(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "HOME", tmp_path / ".antar")
+    code = (
+        "import sys; from antar import __main__ as cli; code = cli.main(['tick']);"
+        "print(code, 'antar.schedule' in sys.modules)"
+    )
+    env = {**os.environ, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+
+    def run() -> str:
+        return subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True).stdout.strip()
+
+    with config.lock("tick"):
+        assert run() == "0 False"
+    assert run() == "0 True"  # not ready, but the schedule was asked
+
+
+def test_locks_are_independent(home):
+    with config.lock("server"), config.lock("tick"), config.lock():
+        with pytest.raises(config.Busy), config.lock("server"):
+            pass
+    with config.lock("server"):
+        assert config.is_locked("server") and not config.is_locked("tick")
+    assert not config.is_locked("server")

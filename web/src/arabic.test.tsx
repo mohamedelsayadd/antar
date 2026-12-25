@@ -2,7 +2,7 @@ import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vitest";
 import ar from "./ar.json";
-import { CONFIG, fakeApi, open, POST, STATE } from "./testing";
+import { CONFIG, fakeApi, open, POST, STATE, STATUS } from "./testing";
 
 const NAMES = /antar ui|antar\.log|ChatGPT|Claude|Anthropic|API|Gmail|Google|PDF|Pro|Max/g;
 
@@ -29,6 +29,14 @@ test("the dashboard has no English text", async () => {
   const item = { ...POST, sent_at: "2026-12-24T10:00:00+00:00" };
   fakeApi({
     "GET /state": { ...STATE, config: { ...CONFIG, tailor_cv: true }, llm: "expired", linkedin: "expired", schedule: false },
+    "GET /status": {
+      ...STATUS,
+      schedule: false,
+      last_run: "2026-12-24T10:00:00+00:00",
+      last_result: { counts: { applied: 1, pending: 1, link: 1, skipped: 1, failed: 1 }, warnings: 1 },
+      next_run: "2999-01-01T00:00:00+00:00",
+    },
+    "GET /update": { current: "0.5.0", latest: "0.6.0", available: true, failed: true },
     "GET /task": { name: "cv-k1", state: "running", link: "", result: {}, error: null },
     "GET /posts?list=waiting&page=1": {
       items: [{ ...item, cv: "tailored" }, { ...item, key: "k2", approval: "approved" }, { ...item, key: "k3", cv: "fallback" }],
@@ -52,6 +60,7 @@ test("settings have no English text", async () => {
   fakeApi({ "GET /state": { ...STATE, cooldown_until: "2999-01-01T00:00:00+00:00" }, "GET /task": null });
   open("ar");
   await userEvent.click(await screen.findByLabelText(new RegExp(ar["applying.auto"])));
+  await userEvent.click(screen.getByRole("button", { name: ar["uninstall.show"] }));
   expect(untranslated()).toEqual([]);
   for (const way of ["llm.claude_hint", "llm.key_hint"] as const) {
     await userEvent.click(screen.getByText(ar[way]));

@@ -89,6 +89,10 @@ test("quick setup from the first page to the dashboard", async () => {
   expect(screen.getByRole("link", { name: /app passwords/ }).getAttribute("href")).toBe(
     "https://myaccount.google.com/apppasswords",
   );
+  expect(screen.getByRole("link", { name: "Open 2-Step Verification" }).getAttribute("href")).toBe(
+    "https://myaccount.google.com/signinoptions/twosv",
+  );
+  expect(screen.getAllByRole("listitem")).toHaveLength(2);
   await userEvent.type(password, "abcd efgh");
   await click("Connect");
   await waitFor(() => expect(password.value).toBe(""));
@@ -101,7 +105,7 @@ test("quick setup from the first page to the dashboard", async () => {
   await click("Continue");
   expect(((await screen.findByLabelText(/Ask me before applying/)) as HTMLInputElement).checked).toBe(true);
   await click("Continue");
-  await click("Start searching every hour");
+  await click("Start");
   await screen.findByRole("tab", { name: /Waiting for approval/ });
   expect(calls.some((c) => c.request === "PUT /schedule")).toBe(true);
 }, 20_000);
@@ -191,4 +195,12 @@ test("Claude needs an accepted risk, then the pasted code", async () => {
   await waitFor(() =>
     expect(calls.find((c) => c.request === "POST /llm/claude/code")?.body).toEqual({ code: "code#state" }),
   );
+});
+
+test("settings show how to uninstall", async () => {
+  window.location.hash = "#/settings";
+  fakeApi(settings);
+  open();
+  await click("Show how");
+  expect(screen.getByText("antar uninstall")).toBeTruthy();
 });

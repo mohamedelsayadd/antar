@@ -1,5 +1,6 @@
 """One complete run, and the health overview."""
 
+import json
 import logging
 import sqlite3
 from collections import Counter
@@ -22,17 +23,21 @@ def run(cfg: Config) -> str:
     tokens: Counter[str] = Counter()
     with db.connect() as conn:
         db.set_state(conn, "last_run", db.iso(now))
+        db.set_state(conn, "last_run_result", "")
         _clean_up(conn, cfg, now)
         _send_pending(conn, cfg)
         box = Toolbox(cfg)
         try:
             if db.get_state(conn, "llm") == "expired":
-                raise UserError("The LLM login stopped working. Run: antar setup llm")
+                raise UserError("The LLM login stopped working. Run: antar setup llm", "llm_expired")
             _run_agents(conn, box, tokens)
         finally:
             mail.add_usage(conn, tokens, box.warnings)
-            summary = _summary(conn, now, tokens, box)
+            counts = _counts(conn, now)
+            summary = _summary(counts, tokens, box)
             db.set_state(conn, "last_run_summary", summary)
+            result = {"counts": counts, "warnings": len(box.warnings)}  # for the page, which translates it
+            db.set_state(conn, "last_run_result", json.dumps(result))
             logger.info("Run finished: %s", summary)
             send_alert(conn, cfg)
     return summary
@@ -136,12 +141,14 @@ def _llm_failed(conn: sqlite3.Connection, box: Toolbox, kind: str, error: Except
         box.warnings.append(f"The LLM did not answer ({type(error).__name__}); Antar tries again every hour.")
 
 
-def _summary(conn: sqlite3.Connection, start: datetime, tokens: Counter[str], box: Toolbox) -> str:
-    rows = conn.execute(
-        "SELECT status, count(*) AS n FROM posts WHERE updated_at >= ? GROUP BY status", (db.iso(start),)
-    ).fetchall()
-    counts = ", ".join(f"{row['n']} {row['status']}" for row in rows) or "nothing new"
-    text = f"{counts}; {tokens['input']:,} input and {tokens['output']:,} output tokens"
+def _counts(conn: sqlite3.Connection, start: datetime) -> dict[str, int]:
+    query = "SELECT status, count(*) FROM posts WHERE updated_at >= ? GROUP BY status"
+    return dict(tuple(row) for row in conn.execute(query, (db.iso(start),)))
+
+
+def _summary(counts: dict[str, int], tokens: Counter[str], box: Toolbox) -> str:
+    listed = ", ".join(f"{number} {status}" for status, number in counts.items()) or "nothing new"
+    text = f"{listed}; {tokens['input']:,} input and {tokens['output']:,} output tokens"
     if cvs := mail.cv_counts(box.cvs):
         text += f"; CVs written: {cvs}"
     return "\n".join([text, *(f"Warning: {warning}" for warning in box.warnings)])
@@ -164,13 +171,11 @@ def status(cfg: Config) -> str:
     with db.connect() as conn:
         last_run = db.get_state(conn, "last_run")
         when = f"{datetime.fromisoformat(last_run).astimezone():%d %b %H:%M}" if last_run else "never"
-        rows = conn.execute(
-            "SELECT status, count(*) AS n FROM posts WHERE updated_at >= ? GROUP BY status", (db.iso(midnight),)
-        ).fetchall()
+        today = _counts(conn, midnight)
         applying = f"asks first, {db.waiting(conn)} waiting (antar ui)" if cfg.ask_before_applying else "automatic"
         lines = [
             f"Last run:  {when}  {db.get_state(conn, 'last_run_summary')}".rstrip(),
-            f"Today:     {', '.join(f'{r["n"]} {r["status"]}' for r in rows) or 'no posts'}",
+            f"Today:     {', '.join(f'{number} {status}' for status, number in today.items()) or 'no posts'}",
             f"Schedule:  {'on' if schedule.is_on() else 'off. Run: antar schedule on'}",
             f"Applying:  {applying}",
             f"LLM:       {cfg.llm_provider} {cfg.llm_model}: {_llm_health(cfg)}",

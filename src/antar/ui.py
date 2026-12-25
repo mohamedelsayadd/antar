@@ -1,14 +1,17 @@
 """The local web UI: a small HTTP API over the same functions the CLI uses, and the page itself."""
 
+import json
 import logging
 import os
 import secrets
 import socket
 import threading
+import time
 import webbrowser
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime
 from importlib.metadata import version
 from importlib.resources import files
 from pathlib import Path
@@ -20,7 +23,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from antar import approvals, chatgpt, claude, config, db, mail, prefill, schedule, steps, tailor
+from antar import approvals, chatgpt, claude, config, db, job, mail, prefill, schedule, steps, tailor, update
 from antar.config import UserError
 
 HEADERS = {
@@ -30,6 +33,9 @@ HEADERS = {
     "Cache-Control": "no-cache",
 }
 CONFLICTS = ("busy", "already_decided")
+CODE_SECONDS = 120
+CHECK_SECONDS = 30
+UNUSED_CHECKS = 20  # 10 minutes
 
 logger = logging.getLogger(__name__)
 api = APIRouter(prefix="/api")
@@ -55,11 +61,26 @@ class Session:
     def __init__(self) -> None:
         self.task: Task | None = None
         self.claude: tuple[str, str] | None = None  # PKCE verifier and state of an open sign-in
+        self.stop: Callable[[], None] = lambda: None
+        self.was_used = False  # by an open page, since the last check
+        self._codes: dict[str, float] = {}
         self._lock = threading.Lock()
+
+    def is_working(self) -> bool:
+        return self.task is not None and self.task.state == "running"
+
+    def new_code(self) -> str:
+        code = secrets.token_urlsafe(32)
+        self._codes[code] = time.monotonic() + CODE_SECONDS
+        return code
+
+    def use_code(self, code: str) -> bool:
+        """True once for each code. Other users of this computer can see it on the browser's command line."""
+        return self._codes.pop(code, 0) > time.monotonic()
 
     def start(self, name: str, work: Callable[[Task], dict]) -> Task:
         with self._lock:
-            if self.task and self.task.state == "running":
+            if self.is_working():
                 if self.task.name == name:
                     return self.task
                 raise config.Busy("Another step is still running")
@@ -125,6 +146,37 @@ def state() -> dict[str, Any]:
         "schedule": schedule.is_on(),
         "waiting": waiting,
     }
+
+
+@api.get("/status")
+def status(session: CurrentSession) -> dict[str, Any]:
+    """Asked by every open page each minute, which also keeps the background server alive."""
+    cfg = config.load()
+    with db.connect() as conn:
+        last_run, result, cooldown = (
+            db.get_state(conn, key) for key in ("last_run", "last_run_result", "cooldown_until")
+        )
+    is_on = schedule.is_on()
+    due = schedule.next_run(cfg, last_run, datetime.now().astimezone()) if is_on and not config.errors(cfg) else None
+    return {
+        "running": session.is_working() and session.task.name == "run",
+        "last_run": last_run,
+        "last_result": json.loads(result) if result else None,
+        "next_run": db.iso(due) if due else "",
+        "schedule": is_on,
+        "cooldown_until": cooldown,
+    }
+
+
+@api.post("/run", status_code=202)
+def run_now(session: CurrentSession) -> Task:
+    """Active hours and the random delay belong to the schedule; every limit is checked by the run itself."""
+
+    def work(task: Task) -> dict:
+        job.run(config.load())
+        return {}
+
+    return session.start("run", work)
 
 
 @api.get("/task")
@@ -345,6 +397,38 @@ def get_cv(key: str) -> FileResponse:
     return FileResponse(file, media_type="application/pdf", filename=name, content_disposition_type="inline")
 
 
+# The server
+
+
+@api.get("/update")
+def check_for_update() -> dict[str, Any]:
+    return update.check()
+
+
+@api.post("/update", status_code=202)
+def start_update(session: CurrentSession) -> dict:
+    """The helper starts a new server, and the open page signs in to it with its old cookie."""
+    if session.is_working():
+        raise config.Busy("A step is still running")
+    update.start()
+    session.stop()
+    return {}
+
+
+@api.post("/link")
+def new_link(session: CurrentSession) -> dict[str, str]:
+    """For `antar open`, which knows the token but must not put it on a command line."""
+    return {"code": session.new_code()}
+
+
+@api.post("/stop")
+def stop(session: CurrentSession) -> dict:
+    if session.is_working():
+        raise config.Busy("A step is still running")
+    session.stop()
+    return {}
+
+
 # The app
 
 
@@ -368,14 +452,14 @@ def _unexpected(request: Request, error: Exception) -> JSONResponse:
     return JSONResponse(_error(error), 500)
 
 
-def create_app(port: int, token: str, static: Path) -> FastAPI:
+def create_app(port: int, secret: str, static: Path) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.session = Session()
     hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
     cookie = f"antar_{port}"  # browsers share cookies between ports
 
     def is_token(value: str | None) -> bool:
-        return secrets.compare_digest((value or "").encode(), token.encode())
+        return secrets.compare_digest((value or "").encode(), secret.encode())
 
     def refusal(request: Request) -> JSONResponse | None:
         """Other websites must not reach Antar, by DNS rebinding or by sending requests to localhost."""
@@ -391,18 +475,23 @@ def create_app(port: int, token: str, static: Path) -> FastAPI:
 
     @app.middleware("http")
     async def protect(request: Request, call_next: Callable) -> Response:
-        response = refusal(request) or await call_next(request)
+        response = refusal(request)
+        if not response:
+            if request.url.path.startswith("/api/"):
+                app.state.session.was_used = True
+            response = await call_next(request)
         response.headers.update(HEADERS)
         return response
 
     @app.get("/")
-    def index(token: str = "") -> Response:
-        if not token:
+    def index(session: CurrentSession, code: str = "", token: str = "") -> Response:
+        if not code and not token:
             return FileResponse(static / "index.html")
-        if not is_token(token):
+        if token and not is_token(token):
             return JSONResponse({"code": "forbidden", "value": ""}, 403)
         response = RedirectResponse("/", 303)
-        response.set_cookie(cookie, token, httponly=True, samesite="strict")
+        if token or session.use_code(code):  # with an old code, the page explains how to open Antar
+            response.set_cookie(cookie, secret, httponly=True, samesite="strict")
         return response
 
     app.include_router(api)
@@ -428,19 +517,44 @@ def open_socket(port: int) -> socket.socket:
     raise UserError("No free port was found for the web page.")
 
 
-def serve(port: int) -> None:
+def stop_when_unused(session: Session) -> None:
+    """Every open page asks for the status each minute. Counting checks, not time, ignores a sleeping computer."""
+    unused = 0
+    while unused < UNUSED_CHECKS:
+        time.sleep(CHECK_SECONDS)
+        unused = 0 if session.was_used or session.is_working() else unused + 1
+        session.was_used = False
+    logger.info("No page is open; the UI server stops")
+    session.stop()
+
+
+def serve(port: int, background: bool = False, resume: bool = False) -> None:
+    """Serve until Ctrl+C or a request to stop. In the background, `antar open` opens the page.
+
+    With `resume`, an open page stays signed in: the port and the token of the last server are used again.
+    """
     static = Path(str(files("antar"))) / "ui_static"
     if not (static / "index.html").exists():
         raise UserError(
             "This copy of Antar has no web page. Install it with: uv tool install antar-agent\n"
             "From source, build it with Node 24: npm --prefix web ci && npm --prefix web run build"
         )
-    server = open_socket(port)
-    port = server.getsockname()[1]
-    token = secrets.token_urlsafe(32)
-    url = f"http://127.0.0.1:{port}/?token={token}"
-    print(f"Antar is open in your browser. If not, use this link:\n{url}\nPress Ctrl+C to stop.", flush=True)
-    webbrowser.open(url)
-    # The access log would contain the token.
-    settings = uvicorn.Config(create_app(port, token, static), access_log=False, log_config=None)
-    uvicorn.Server(settings).run(sockets=[server])
+    with config.lock("server", wait=0.2):  # a look at the lock can hold it for a moment
+        file = config.HOME / "server.json"
+        last = json.loads(file.read_text(encoding="utf-8")) if resume and file.exists() else {}
+        file.unlink(missing_ok=True)
+        connection = open_socket(last.get("port", port))
+        port = connection.getsockname()[1]
+        token = last.get("token") or secrets.token_urlsafe(32)
+        config.write_private(file.name, json.dumps({"port": port, "token": token}))
+        app = create_app(port, token, static)
+        # The access log would contain the token.
+        server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_config=None))
+        app.state.session.stop = lambda: setattr(server, "should_exit", True)
+        if background:
+            threading.Thread(target=stop_when_unused, args=(app.state.session,), daemon=True).start()
+        else:
+            url = f"http://127.0.0.1:{port}/?token={token}"
+            print(f"Antar is open in your browser. If not, use this link:\n{url}\nPress Ctrl+C to stop.", flush=True)
+            webbrowser.open(url)
+        server.run(sockets=[connection])

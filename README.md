@@ -26,34 +26,47 @@ A self-hosted job-hunting agent for your own computer, with a local web page in 
 
 ## Requirements
 
-- [uv](https://docs.astral.sh/uv/) and a desktop with a browser window (Linux, macOS or Windows)
+- A computer with Linux, macOS or Windows, and a desktop
 - An LLM login, one of:
   - a ChatGPT plan that lets apps use it ("Sign in with ChatGPT", default),
   - a Claude Pro or Max subscription (sign in by pasting an authorization code; breaks Anthropic's terms and risks account restriction), or
   - an Anthropic API key for Claude (billed per token, separately from a Claude Pro or Max subscription).
 - Gmail with 2-Step Verification and an [app password](https://myaccount.google.com/apppasswords)
 - A LinkedIn account with its language set to English
-- About 300 MB, plus Chromium (setup installs it)
+- About 300 MB, plus 400 MB for the browser that Antar searches with
 
 ## Install
 
+Open a terminal once and paste one line.
+
+**macOS and Linux**
+
 ```sh
-uv tool install antar-agent
-antar ui
+curl -LsSf https://raw.githubusercontent.com/mohamedelsayadd/antar/main/install.sh | sh
 ```
 
-Your browser opens a page on your own computer that guides you through the setup. Prefer the terminal? Use `antar setup`; both share the same settings.
+**Windows** (PowerShell or Command Prompt)
 
-- **Quick Setup** asks only what is needed, fills the rest from your CV, and turns on the hourly search.
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/mohamedelsayadd/antar/main/install.ps1 | iex"
+```
+
+It installs [uv](https://docs.astral.sh/uv/) if you do not have it, Antar, a Chromium browser and an **Antar icon**, and then opens Antar. You can read the scripts first: [install.sh](install.sh), [install.ps1](install.ps1). They need no administrator rights. Only on Linux, if system libraries for Chromium are missing, you are asked before your password is used to install them.
+
+From then on, click the icon. Antar opens in its own window if you have Chrome, Edge or Chromium, and otherwise in a tab of your browser. The page guides you through the setup and ends with a **Start** button. Prefer the terminal? Use `antar setup`; both share the same settings.
+
+- **Quick Setup** asks only what is needed and fills the rest from your CV.
 - **Full Setup** also asks for salaries, excluded countries, queries, model, limits and hours.
+
+**Updates:** the page tells you about a new version and installs it when you press **Update**. You can also run the install line again. Your settings and data stay. If you installed Antar with `uv tool install`, run the line once to get the icon.
 
 Everything can be changed later under Settings on the page, or with `antar setup`, where Enter keeps the current value.
 
 ## Approving applications
 
-By default Antar **asks before applying**. Each email it writes waits on the dashboard (`antar ui`), where you can edit, approve or reject it. Edited text passes the same checks. Emails you do not decide within 3 days expire, and approved emails over the daily limit leave the next day. The daily report says how many are waiting.
+By default Antar **asks before applying**. Each email it writes waits on the dashboard, where you can edit, approve or reject it. Edited text passes the same checks. Emails you do not decide within 3 days expire, and approved emails over the daily limit leave the next day. The daily report says how many are waiting.
 
-The dashboard also shows the emails that were sent, and the posts you must apply to yourself. The hourly search runs whether or not the page is open.
+The dashboard also shows the emails that were sent, and the posts you must apply to yourself. The hourly search runs whether or not the page is open. The line at the top shows the last and the next search, and **Run now** searches at once, also outside the active hours. All limits still apply.
 
 You can switch to **automatic applying** in Settings. Emails that already wait still need your approval. If you upgrade from v0.1, applying stays automatic until you change it.
 
@@ -73,12 +86,17 @@ The AI is told to use only what your CV and profile say, but **no code checks th
 
 | Command | What it does |
 |---|---|
-| `antar ui [--port N]` | Setup, settings and approvals in your browser. Runs until you press Ctrl+C |
+| `antar open` | What the icon does: open the page, and start it in the background if needed. It stops 10 minutes after you close the last window |
+| `antar stop` | Stop the page in the background. The schedule is not changed |
+| `antar ui [--port N]` | The same page, started in the terminal. Runs until you press Ctrl+C |
 | `antar setup [step]` | Everything, or one step: `profile`, `cv`, `llm`, `search`, `gmail`, `linkedin`, `settings`, `schedule` |
 | `antar run` | Search and apply once, now |
 | `antar status` | Last run, today's numbers, health of each login |
 | `antar login chatgpt\|claude\|linkedin` | Sign in again. `chatgpt` or `claude` also switches the AI |
 | `antar schedule on\|off` | Turn the hourly search on or off |
+| `antar shortcut` | Create the icon again |
+| `antar install-browser` | Install the browser that Antar searches with |
+| `antar uninstall` | Remove Antar, and your data if you want |
 
 ## Settings
 
@@ -110,8 +128,8 @@ Raising `max_queries`, `max_pages` or the number of runs raises the risk for you
 ## Data and privacy
 
 - Everything is stored in `~/.antar/`, readable only by you. Passwords and tokens are in `secrets.json` in plain text. Antar has no server and no telemetry.
-- Antar contacts only LinkedIn, Gmail and the AI provider you chose.
-- The web page is reachable only from your own computer, and only with the link that `antar ui` opens. It never shows saved passwords or keys.
+- Antar contacts only LinkedIn, Gmail and the AI provider you chose. While its page is open, it also asks PyPI once a day for the latest version, without any data about you.
+- The web page is reachable only from your own computer, and only with the link that the icon or `antar ui` opens. It never shows saved passwords or keys.
 - **Setup** sends your whole CV text to the AI provider, to fill your profile.
 - **Runs** send the posts, your profile, your notes and your CV text. Address, nationality, date of birth and expected salary are left out, and added only for a post that asks for them. Your current salary is never put in these requests or in an email.
 - **Your CV file is attached as it is**, unless `tailor_cv` is on. Anything printed in it reaches every employer.
@@ -130,9 +148,17 @@ If the plan's limit is reached or the login expires, Antar cannot search, so pos
 - **LinkedIn shows a security check:** Antar stops for 24 hours. Open LinkedIn in your normal browser and finish the check there.
 - **"Antar is busy" on the page:** a search is running. Try again in a moment.
 - **Going back to v0.1:** it does not know approvals and would send waiting emails. Reject them first.
+- **The icon does nothing or is missing:** run `antar shortcut`, then `antar open`, and read the message. On Linux, a new icon may appear only after you sign in again.
+- **The update did not work:** run the install line again. Details are in `~/.antar/update.log`.
 - **The schedule does not start:** Antar prints a command that you can run every 15 minutes with any scheduler.
 
-**Uninstall:** `antar schedule off`, then `uv tool uninstall antar-agent`, and delete `~/.antar`.
+## Uninstall
+
+```sh
+antar uninstall
+```
+
+It turns the schedule off and removes the icon, the browser and Antar. It asks whether to delete your data in `~/.antar` too; the default is No. `uv` stays, because other programs may use it.
 
 ## Development
 

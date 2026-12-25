@@ -94,7 +94,7 @@ test("a queued email cannot be edited", async () => {
 test("a page without a session says what to do", async () => {
   fakeApi({ "GET /state": refuse(401, { code: "no_session", value: "" }) });
   open();
-  expect((await screen.findByRole("alert")).textContent).toContain("antar ui");
+  expect((await screen.findByRole("alert")).textContent).toContain("open Antar again with its icon");
 });
 
 const CV = "/api/posts/k1/cv";

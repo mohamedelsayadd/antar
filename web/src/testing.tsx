@@ -1,6 +1,6 @@
 import { render } from "@testing-library/react";
 import { vi } from "vitest";
-import type { Config, Post, State } from "./api";
+import type { Config, Post, State, Status, Update } from "./api";
 import { App } from "./App";
 import { LanguageProvider } from "./i18n";
 
@@ -19,6 +19,15 @@ export const STATE: State = {
   gmail: { address: "sara@gmail.com", saved: true }, schedule: true, waiting: 1,
 };
 
+export const STATUS: Status = {
+  running: false, last_run: "", last_result: null, next_run: "", schedule: true, cooldown_until: "",
+};
+
+const UPDATE: Update = { current: "0.3.0", latest: "", available: false, failed: false };
+
+/** What every page asks for by itself. */
+const DEFAULTS = { "GET /status": STATUS, "GET /update": UPDATE, "GET /task": null };
+
 export const POST: Post = {
   key: "k1", company: "Nile Labs", role: "AI Engineer", author: "Mona", text: "We are hiring. hr@x.com",
   link: "https://www.linkedin.com/posts/x", apply_url: "", to: "hr@x.com", subject: "AI Engineer", body: "Hello",
@@ -29,7 +38,8 @@ type Answer = unknown | ((body: unknown) => unknown);
 export const refuse = (status: number, error: object) => new Response(JSON.stringify(error), { status });
 
 /** Answers requests by "METHOD /path"; returns the requests that were made. */
-export function fakeApi(answers: Record<string, Answer>) {
+export function fakeApi(own: Record<string, Answer>) {
+  const answers: Record<string, Answer> = { ...DEFAULTS, ...own };
   const calls: { request: string; body: unknown }[] = [];
   vi.stubGlobal("fetch", async (url: string, options: RequestInit) => {
     const request = `${options.method} ${url.replace(/^\/api/, "")}`;

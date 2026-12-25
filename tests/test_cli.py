@@ -1,3 +1,6 @@
+import re
+from pathlib import Path
+
 import pytest
 
 from antar import __main__ as cli
@@ -8,6 +11,24 @@ def test_help(capsys):
     with pytest.raises(SystemExit) as done:
         cli.main(["--help"])
     assert done.value.code == 0 and "login" in capsys.readouterr().out
+
+
+def test_version(capsys):
+    with pytest.raises(SystemExit) as done:
+        cli.main(["--version"])
+    assert done.value.code == 0 and re.fullmatch(r"\d+\.\d+\.\d+\n", capsys.readouterr().out)
+
+
+def test_internal_options_are_hidden(capsys):
+    with pytest.raises(SystemExit):
+        cli.main(["ui", "--help"])
+    assert "--background" not in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("name", ["install.sh", "install.ps1"])
+def test_installers_are_short_and_do_nothing_if_cut_off(name):
+    lines = (Path(__file__).parent.parent / name).read_text(encoding="utf-8").splitlines()
+    assert len(lines) <= 80 and lines[-1].split(" #")[0] in ("main", "Install-Antar")
 
 
 def test_errors_are_clear_and_unexpected_ones_are_logged(cfg, home, monkeypatch, capsys):
