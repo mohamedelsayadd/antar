@@ -39,6 +39,22 @@ def test_the_icon_starts_one_server_and_opens_a_window(started, linked, monkeypa
     assert len(started) == 1 and started[0][0] == "/usr/bin/chrome"
 
 
+def test_a_click_while_the_server_stops_starts_a_new_one(started, monkeypatch):
+    answers = [ConnectionRefusedError(), {"address": "a", "code": "c"}]
+    running = [True, False]
+
+    def post(path):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    monkeypatch.setattr(window, "_post", post)
+    monkeypatch.setattr(window, "is_running", lambda: running.pop(0))
+    window.show(in_browser=False)
+    assert len(started) == 1
+
+
 def test_without_chrome_it_opens_a_tab(started, linked, monkeypatch):
     monkeypatch.setattr(window, "find_browser", lambda: None)
     window.show()

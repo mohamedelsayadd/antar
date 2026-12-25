@@ -32,8 +32,6 @@ def is_running() -> bool:
 
 def show(in_browser: bool = True) -> str:
     """Open Antar and return its address, which is of no use without the session."""
-    if not is_running():
-        spawn([str(python()), "-m", "antar", "ui", "--background"])
     address, code = _link()
     if in_browser:
         _open(f"{address}/?code={code}")
@@ -102,8 +100,12 @@ def _post(path: str) -> dict:
 
 def _link() -> tuple[str, str]:
     """A link that works once. A server that just started needs a few seconds."""
+    started = False
     deadline = time.monotonic() + START_SECONDS
     while time.monotonic() < deadline:
+        if not started and not is_running():  # also if a server was found just before it stopped
+            spawn([str(python()), "-m", "antar", "ui", "--background"])
+            started = True
         try:
             answer = _post("/api/link")
             return answer["address"], answer["code"]

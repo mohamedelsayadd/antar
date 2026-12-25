@@ -458,6 +458,46 @@ def test_stop_waits_for_a_running_step(app, client):
 
 
 @pytest.fixture
+def checks(app, monkeypatch):
+    """Calls the hook before each check of an unused server, until it stops."""
+    session = app.state.session
+
+    def run(hook):
+        done, stopped = [], []
+
+        def sleep(seconds):
+            assert seconds == ui.CHECK_SECONDS and not stopped
+            done.append(True)
+            hook(len(done))
+
+        with monkeypatch.context() as patch:
+            patch.setattr(ui.time, "sleep", sleep)
+            session.stop = lambda: stopped.append(True)
+            ui.stop_when_unused(session)
+        assert stopped
+        return len(done)
+
+    return run
+
+
+def test_the_server_stops_ten_minutes_after_the_last_page(app, client, checks):
+    app.state.session.was_used = False
+    assert ui.CHECK_SECONDS * ui.UNUSED_CHECKS == 600
+    assert checks(lambda number: None) == 20
+    assert checks(lambda number: number == 20 and client.get("/api/task")) == 40
+
+
+def test_an_old_page_does_not_keep_the_server_alive(app, checks):
+    old = TestClient(app, base_url=URL, cookies={f"antar_{PORT}": "old"})
+    assert checks(lambda number: old.get("/api/state")) == 20
+
+
+def test_the_server_does_not_stop_during_a_step(app, checks):
+    task = app.state.session.task = ui.Task("run")
+    assert checks(lambda number: number == 50 and setattr(task, "state", "done")) == 69
+
+
+@pytest.fixture
 def served(home, tmp_path, monkeypatch):
     """The arguments of each server that would run."""
     monkeypatch.setattr(ui, "files", lambda name: tmp_path)
@@ -473,11 +513,13 @@ def served(home, tmp_path, monkeypatch):
     return servers
 
 
-def test_the_background_server_opens_nothing_and_can_resume(served, opened, capsys):
+def test_the_background_server_opens_nothing_and_can_resume(served, opened, capsys, monkeypatch):
+    unused = []
+    monkeypatch.setattr(ui, "stop_when_unused", lambda session: unused.append(True))
     assert cli.main(["ui", "--port", "0", "--background"]) == 0
     assert cli.main(["ui", "--port", "0", "--background", "--resume"]) == 0
     assert cli.main(["ui", "--port", "0", "--background"]) == 0
-    assert opened == [] and capsys.readouterr().out == ""
+    assert unused == [True] * 3 and opened == [] and capsys.readouterr().out == ""
     assert all(port == file["port"] for port, file in served)
     assert served[0] == served[1] and served[2][1]["token"] != served[0][1]["token"]
 
@@ -495,6 +537,8 @@ def test_command_opens_the_page_with_the_token(home, tmp_path, opened, monkeypat
     assert cli.main(["ui", "--port", "0"]) == 1 and "npm" in capsys.readouterr().err
     (tmp_path / "ui_static").mkdir()
     (tmp_path / "ui_static" / "index.html").write_text("page")
+
+    monkeypatch.setattr(ui, "stop_when_unused", lambda session: pytest.fail("only in the background"))
 
     def run(self, sockets):
         client = TestClient(self.config.app, base_url=opened[0].split("/?")[0])

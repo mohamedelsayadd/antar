@@ -33,6 +33,8 @@ HEADERS = {
 }
 CONFLICTS = ("busy", "already_decided")
 CODE_SECONDS = 120
+CHECK_SECONDS = 30
+UNUSED_CHECKS = 20  # 10 minutes
 
 logger = logging.getLogger(__name__)
 api = APIRouter(prefix="/api")
@@ -59,6 +61,7 @@ class Session:
         self.task: Task | None = None
         self.claude: tuple[str, str] | None = None  # PKCE verifier and state of an open sign-in
         self.stop: Callable[[], None] = lambda: None
+        self.was_used = False  # by an open page, since the last check
         self._codes: dict[str, float] = {}
         self._lock = threading.Lock()
 
@@ -425,7 +428,11 @@ def create_app(port: int, secret: str, static: Path) -> FastAPI:
 
     @app.middleware("http")
     async def protect(request: Request, call_next: Callable) -> Response:
-        response = refusal(request) or await call_next(request)
+        response = refusal(request)
+        if not response:
+            if request.url.path.startswith("/api/"):
+                app.state.session.was_used = True
+            response = await call_next(request)
         response.headers.update(HEADERS)
         return response
 
@@ -463,6 +470,17 @@ def open_socket(port: int) -> socket.socket:
     raise UserError("No free port was found for the web page.")
 
 
+def stop_when_unused(session: Session) -> None:
+    """Every open page asks for the status each minute. Counting checks, not time, ignores a sleeping computer."""
+    unused = 0
+    while unused < UNUSED_CHECKS:
+        time.sleep(CHECK_SECONDS)
+        unused = 0 if session.was_used or session.is_working() else unused + 1
+        session.was_used = False
+    logger.info("No page is open; the UI server stops")
+    session.stop()
+
+
 def serve(port: int, background: bool = False, resume: bool = False) -> None:
     """Serve until Ctrl+C or a request to stop. In the background, `antar open` opens the page.
 
@@ -486,7 +504,9 @@ def serve(port: int, background: bool = False, resume: bool = False) -> None:
         # The access log would contain the token.
         server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_config=None))
         app.state.session.stop = lambda: setattr(server, "should_exit", True)
-        if not background:
+        if background:
+            threading.Thread(target=stop_when_unused, args=(app.state.session,), daemon=True).start()
+        else:
             url = f"http://127.0.0.1:{port}/?token={token}"
             print(f"Antar is open in your browser. If not, use this link:\n{url}\nPress Ctrl+C to stop.", flush=True)
             webbrowser.open(url)
