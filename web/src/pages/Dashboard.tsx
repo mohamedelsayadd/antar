@@ -105,7 +105,7 @@ function PostLink({ post }: { post: Post }) {
     return <Line label="post.no_link" value={post.text.split(/\s+/).join(" ").slice(0, 80)} />;
   }
   return (
-    <a href={post.link} target="_blank" rel="noopener noreferrer" className="font-medium text-teal underline">
+    <a href={post.link} target="_blank" rel="noopener noreferrer" className="font-medium text-brand underline">
       {t("post.open")}
     </a>
   );

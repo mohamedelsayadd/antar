@@ -62,7 +62,7 @@ export function Setup({ state, onState, onChange, onFinish }: Props) {
           aria-valuemax={STEPS.length}
           className="h-2 overflow-hidden rounded-full bg-slate-300"
         >
-          <div className="h-full bg-teal" style={{ width: `${((number + 1) / STEPS.length) * 100}%` }} />
+          <div className="h-full bg-brand" style={{ width: `${((number + 1) / STEPS.length) * 100}%` }} />
         </div>
       </div>
       {step === "welcome" && (

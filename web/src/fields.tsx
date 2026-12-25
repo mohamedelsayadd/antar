@@ -9,7 +9,7 @@ export function Button({
   ...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: "primary" | "plain" | "danger" }) {
   const looks = {
-    primary: "bg-teal text-white hover:bg-teal/90",
+    primary: "bg-brand text-white hover:bg-brand/90",
     plain: "border border-slate-300 bg-white hover:bg-slate-50",
     danger: "border border-red-300 bg-white text-red-700 hover:bg-red-50",
   };

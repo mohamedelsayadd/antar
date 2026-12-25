@@ -22,8 +22,8 @@ export function Cv({ state, onState }: CardProps) {
   return (
     <Card title={t("cv.title")}>
       <label
-        className={`block cursor-pointer rounded-lg border-2 border-dashed p-6 text-center focus-within:border-teal ${
-          isOver ? "border-teal bg-teal/5" : "border-slate-300"
+        className={`block cursor-pointer rounded-lg border-2 border-dashed p-6 text-center focus-within:border-brand ${
+          isOver ? "border-brand bg-brand/5" : "border-slate-300"
         }`}
         onDragOver={(e) => {
           e.preventDefault();
