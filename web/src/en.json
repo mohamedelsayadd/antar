@@ -88,6 +88,7 @@
   "error.linkedin_check": "LinkedIn wants to check your account. Finish that in your normal browser, then try again.",
   "error.linkedin_search": "You are signed in, but LinkedIn did not allow the test search. Open LinkedIn in your normal browser to see why.",
   "error.schedule_failed": "The automatic search could not be changed. You can run this command every 15 minutes yourself: {value}",
+  "error.update_not_possible": "This copy of Antar cannot update itself. Use the install command from the project's page instead.",
   "nav.dashboard": "Dashboard",
   "nav.settings": "Settings",
   "problem.llm": "The AI sign-in expired, so Antar cannot search. Sign in again in Settings.",

@@ -514,6 +514,18 @@ def test_stop_waits_for_a_running_step(app, client):
     assert client.post("/api/stop").status_code == 200 and stopped
 
 
+def test_update_stops_the_server_unless_a_step_runs(app, client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(ui.update, "start", lambda: calls.append("helper"))
+    monkeypatch.setattr(ui.update, "check", lambda: {"available": True})
+    app.state.session.stop = lambda: calls.append("stop")
+    assert client.get("/api/update").json() == {"available": True}
+    app.state.session.task = ui.Task("run")
+    assert client.post("/api/update").json()["code"] == "busy" and not calls
+    app.state.session.task = None
+    assert client.post("/api/update").status_code == 202 and calls == ["helper", "stop"]
+
+
 @pytest.fixture
 def checks(app, monkeypatch):
     """Calls the hook before each check of an unused server, until it stops."""

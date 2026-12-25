@@ -23,7 +23,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from antar import approvals, chatgpt, claude, config, db, job, mail, prefill, schedule, steps, tailor
+from antar import approvals, chatgpt, claude, config, db, job, mail, prefill, schedule, steps, tailor, update
 from antar.config import UserError
 
 HEADERS = {
@@ -398,6 +398,21 @@ def get_cv(key: str) -> FileResponse:
 
 
 # The server
+
+
+@api.get("/update")
+def check_for_update() -> dict[str, Any]:
+    return update.check()
+
+
+@api.post("/update", status_code=202)
+def start_update(session: CurrentSession) -> dict:
+    """The helper starts a new server, and the open page signs in to it with its old cookie."""
+    if session.is_working():
+        raise config.Busy("A step is still running")
+    update.start()
+    session.stop()
+    return {}
 
 
 @api.post("/link")

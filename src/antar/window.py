@@ -61,12 +61,14 @@ def python() -> Path:
 
 def spawn(command: list[str]) -> None:
     """Start a program that outlives this one and shows no terminal."""
+    subprocess.Popen(command, cwd=Path.home(), stdin=subprocess.DEVNULL, **hidden())
+
+
+def hidden() -> dict:
+    options = dict.fromkeys(("stdout", "stderr"), subprocess.DEVNULL)
     if sys.platform == "win32":
-        options = {"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
-    else:
-        options = {"start_new_session": True}
-    streams = dict.fromkeys(("stdin", "stdout", "stderr"), subprocess.DEVNULL)
-    subprocess.Popen(command, cwd=Path.home(), **streams, **options)
+        return {**options, "creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)}
+    return {**options, "start_new_session": True}
 
 
 def tell(message: str) -> None:
