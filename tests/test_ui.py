@@ -245,8 +245,7 @@ def test_cv_upload_and_prefill(client, monkeypatch):
     monkeypatch.setattr(prefill, "extract", lambda cfg, cv: found)
     assert client.post("/api/cv/prefill").status_code == 202
     result = finished(client)["result"]
-    assert (result["fields"]["major"], result["fields"]["current_company"]) == ("Physics", "Nile Labs")
-    assert result["fields"]["grade"] == "" and result["private"] == ["nationality"]
+    assert result == {"fields": {"current_company": "Nile Labs"}, "private": ["nationality"]}
     assert config.load().current_company == ""  # only proposed
 
 
@@ -262,6 +261,11 @@ def test_failed_prefill_has_a_reason(client, cfg, monkeypatch):
     monkeypatch.setattr(prefill, "extract", fail)
     client.post("/api/cv/prefill")
     assert finished(client)["error"] == {"code": "llm_limit", "value": ""}
+
+
+def test_a_useless_answer_about_the_cv_is_a_failure(client, cfg, llm):
+    client.post("/api/cv/prefill")
+    assert finished(client)["error"] == {"code": "cv_not_read", "value": ""}
 
 
 # LLM

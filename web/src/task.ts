@@ -10,8 +10,8 @@ export type Task<T> = {
   error: { code: string; value: string } | null;
 };
 
-/** Starts a step that takes minutes and follows it, also after a reload of the page. */
-export function useTask<T>(name: string, path: string, onDone: (result: T) => void) {
+/** Starts a step that takes minutes and follows it, also after a reload of the page. With `keep`, a reload also brings back how it ended. */
+export function useTask<T>(name: string, path: string, onDone: (result: T) => void, keep = false) {
   const [task, setTask] = useState<Task<T> | null>(null);
   const { error, busy, run } = useAction();
   const done = useRef(onDone);
@@ -21,7 +21,7 @@ export function useTask<T>(name: string, path: string, onDone: (result: T) => vo
   useEffect(() => {
     run(async () => {
       const current = await api<Task<T> | null>("GET", "/task");
-      if (current?.name === name && current.state === "running") setTask(current);
+      if (current?.name === name && (keep || current.state === "running")) setTask(current);
     });
   }, []);
 

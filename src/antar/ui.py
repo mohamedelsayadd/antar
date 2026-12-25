@@ -10,7 +10,7 @@ import time
 import webbrowser
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from importlib.metadata import version
 from importlib.resources import files
@@ -228,12 +228,7 @@ def read_cv(session: CurrentSession) -> Task:
         cfg, cv = config.load(), path.read_text(encoding="utf-8")
         with _llm_errors():
             found = prefill.extract(cfg, cv)
-        filled = replace(cfg)
-        prefill.fill(filled, found)
-        return {
-            "fields": {name: getattr(filled, name) for name in prefill.FIELDS},
-            "private": steps.private_in_cv(found, cv),
-        }
+        return {"fields": prefill.fill(cfg, found), "private": steps.private_in_cv(found, cv)}
 
     return session.start("prefill", work)
 
