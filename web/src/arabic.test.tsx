@@ -60,6 +60,7 @@ test("settings have no English text", async () => {
   fakeApi({ "GET /state": { ...STATE, cooldown_until: "2999-01-01T00:00:00+00:00" }, "GET /task": null });
   open("ar");
   await userEvent.click(await screen.findByLabelText(new RegExp(ar["applying.auto"])));
+  await userEvent.click(screen.getByRole("button", { name: ar["uninstall.show"] }));
   expect(untranslated()).toEqual([]);
   for (const way of ["llm.claude_hint", "llm.key_hint"] as const) {
     await userEvent.click(screen.getByText(ar[way]));

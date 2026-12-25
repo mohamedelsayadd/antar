@@ -10,6 +10,7 @@ import { LinkedIn } from "../cards/LinkedIn";
 import { Llm } from "../cards/Llm";
 import { Schedule } from "../cards/Schedule";
 import { Search } from "../cards/Search";
+import { Uninstall } from "../cards/Uninstall";
 
 type Props = { card: string; state: State; onState: (state: State) => void; onChange: () => void };
 
@@ -34,6 +35,7 @@ export function Settings({ card, onChange, ...props }: Props) {
       <div id="linkedin">
         <LinkedIn state={state} onChange={onChange} />
       </div>
+      <Uninstall />
     </>
   );
 }
