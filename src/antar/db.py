@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS posts (
   body       TEXT NOT NULL,             -- full text; tool calls are validated against it
   link       TEXT NOT NULL DEFAULT '',
   apply_url  TEXT NOT NULL DEFAULT '',  -- where to apply; always copied from the post
+  cv         TEXT NOT NULL DEFAULT '',  -- the attached CV: tailored|original|fallback, or '' if tailoring was off
   query      TEXT NOT NULL,
   role       TEXT NOT NULL DEFAULT '',
   company    TEXT NOT NULL DEFAULT '',
@@ -57,11 +58,11 @@ def connect() -> Iterator[sqlite3.Connection]:
 
 
 def _add_columns(conn: sqlite3.Connection) -> None:
-    """Databases from before v0.3 lack `approval`, and from before v0.3.2 `apply_url`."""
+    """Databases lack `approval` from before v0.3, `apply_url` from before v0.3.2 and `cv` from before v0.4."""
 
     def missing() -> list[str]:
         present = {row["name"] for row in conn.execute("PRAGMA table_info(posts)")}
-        return [name for name in ("approval", "apply_url") if name not in present]
+        return [name for name in ("approval", "apply_url", "cv") if name not in present]
 
     if missing():
         conn.execute("BEGIN IMMEDIATE")

@@ -94,7 +94,7 @@ def test_emails_queued_before_asking_was_turned_on_need_approval(cfg, site, smtp
     assert smtp.sent == [] and row("q")["approval"] == "waiting"
 
 
-@pytest.mark.parametrize("missing", [["approval", "apply_url"], ["apply_url"]])  # before v0.3, v0.3
+@pytest.mark.parametrize("missing", [["approval", "apply_url", "cv"], ["apply_url", "cv"], ["cv"]])
 def test_an_old_database_gets_the_columns(home, missing):
     config.ensure_home()
     old = sqlite3.connect(home / "antar.db")
@@ -107,7 +107,7 @@ def test_an_old_database_gets_the_columns(home, missing):
     )
     old.commit()
     old.close()
-    assert (row("k")["approval"], row("k")["apply_url"]) == ("", "")
+    assert (row("k")["approval"], row("k")["apply_url"], row("k")["cv"]) == ("", "", "")
 
 
 # Decisions

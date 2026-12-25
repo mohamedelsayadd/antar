@@ -23,7 +23,7 @@ RISKS = """Before you start:
 - An AI writes the application emails that leave from your Gmail. It can make mistakes. New installs ask you
   before sending (antar ui); if you turn that off, emails leave WITHOUT asking you first.
 - Your profile, CV text and the posts found are sent to the LLM provider you choose.
-- Your CV file is attached to applications as it is."""
+- Your CV file is attached to applications as it is, unless you let the AI tailor it to each job (off by default)."""
 GMAIL_HELP = """Antar sends email with a Gmail app password, not your normal password.
 It needs 2-Step Verification. Create one here: https://myaccount.google.com/apppasswords"""
 LABELS = {
@@ -334,6 +334,7 @@ def settings_step(cfg: Config) -> None:
     answer = ask("Active hours", shown, hours)
     cfg.active_hours = cfg.active_hours if answer == shown else answer
     cfg.report_time = ask("Time of the daily report", cfg.report_time, clock)
+    cfg.tailor_cv = confirm("Let the AI tailor your CV to each job? The design of your CV is not kept.", cfg.tailor_cv)
 
 
 def schedule_step(ask_first: bool) -> None:

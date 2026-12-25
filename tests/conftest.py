@@ -61,6 +61,27 @@ def use_openai(monkeypatch):
     return use
 
 
+@pytest.fixture
+def tailoring(cfg, monkeypatch):
+    """The setting is on, and each CV is written without an LLM or a browser. `failure` may hold an exception."""
+    from antar import tailor
+
+    cfg.tailor_cv = True
+    config.save(cfg)
+    state = SimpleNamespace(created=[], failure=None)
+
+    def create(cfg, key, role, post):
+        if tailor.is_fresh(key):
+            return
+        state.created.append((key, role))
+        if state.failure:
+            raise state.failure
+        config.write_private(f"cvs/{key}.pdf", f"tailored for {key}".encode())
+
+    monkeypatch.setattr(tailor, "create", create)
+    return state
+
+
 class FakeSMTP:
     """Records messages; `send` holds one failure (or None) per message."""
 

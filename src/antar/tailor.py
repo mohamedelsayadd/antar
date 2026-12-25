@@ -4,6 +4,7 @@ import io
 import json
 import logging
 import re
+import sqlite3
 import unicodedata
 from html import escape
 from importlib.resources import files
@@ -120,6 +121,37 @@ def is_arabic(text: str) -> bool:
     """An Arabic CV still has many Latin names of tools."""
     letters = sum(map(str.isalpha, text))
     return len(_ARABIC_LETTER.findall(text)) >= 0.3 * max(letters, 1)
+
+
+# Which CV a post gets
+
+
+def planned(cfg: Config, row: sqlite3.Row) -> str:
+    """Which CV is sent if the email leaves now: tailored, original, fallback, or '' if the setting is off."""
+    if not cfg.tailor_cv:
+        return ""
+    if row["cv"] == "tailored" and not is_fresh(row["key"]):
+        return "fallback"
+    return row["cv"] or "original"
+
+
+def attachment(cfg: Config, row: sqlite3.Row) -> tuple[bytes, str]:
+    """The file to send and which CV it is. The file is kept, so that the user can always see what was sent."""
+    kind = planned(cfg, row)
+    if kind == "tailored":
+        try:
+            return path(row["key"]).read_bytes(), kind
+        except OSError as e:
+            logger.warning("CV for post %s is not readable (%s); the original is sent", row["key"], type(e).__name__)
+            kind = "fallback"
+    original = (config.HOME / "cv.pdf").read_bytes()
+    if kind:
+        try:
+            config.write_private(f"cvs/{row['key']}.pdf", original)
+        except OSError:  # a missing copy must not stop the application
+            logger.exception("No copy of the CV for post %s was kept", row["key"])
+            kind = ""
+    return original, kind
 
 
 # Content

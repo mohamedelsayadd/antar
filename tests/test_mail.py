@@ -15,7 +15,11 @@ def smtp(cfg, use_smtp):
 
 
 def test_application_has_the_original_cv_and_signature(cfg, smtp):
-    mail.send(mail.application(cfg, "hr@example.com", "AI Engineer\r\nBcc: evil@example.com", "Hello"))
+    mail.send(
+        mail.application(
+            cfg, "hr@example.com", "AI Engineer\r\nBcc: evil@example.com", "Hello", b"%PDF-1.4 original cv"
+        )
+    )
     message = smtp.sent[0]
     assert message["To"] == "hr@example.com" and message["Bcc"] is None
     assert message["From"] == "Sara Ali <sara@gmail.com>"
@@ -77,6 +81,16 @@ def test_report(cfg, smtp):
         # The next report covers at least 24 hours and starts new totals.
         assert "0 runs" in mail.report(conn, NOW + timedelta(minutes=5))
         assert "AI Engineer at Nile" in mail.report(conn, NOW + timedelta(minutes=5))
+
+
+def test_report_counts_the_cvs_only_if_tailoring_was_used(cfg, smtp):
+    with db.connect() as conn:
+        add(conn, "a", "applied", NOW, recipient="a@x.com")
+        assert "CVs sent" not in mail.report(conn, NOW)
+        for number, kind in enumerate(["tailored", "tailored", "fallback", "original"]):
+            add(conn, f"k{number}", "applied", NOW, cv=kind)
+        add(conn, "waiting", "pending", NOW, cv="tailored")
+        assert "CVs sent: 2 tailored, 1 original (tailoring failed), 1 original." in mail.report(conn, NOW)
 
 
 def test_failed_report_is_kept_for_later(cfg, use_smtp):

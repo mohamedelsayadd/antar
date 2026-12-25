@@ -185,7 +185,7 @@ def test_full_setup_asks_everything(world, answers):
     answers(
         "yes", "2", *PERSON, world.cv, "AI Engineer", "2", "2", "sk-key", "1", *fields,
         "Egypt, UAE", "n", "India", "25,000 EGP", "40,000 EGP", "y", "", "-", "one more", "",
-        "sara@gmail.com", "pw", "10", "1", "9-18", "21:00", "n",
+        "sara@gmail.com", "pw", "10", "1", "9-18", "21:00", "y", "n",
     )  # fmt: skip
     wizard.setup(config.load(), None)
     cfg = config.load()
@@ -194,7 +194,7 @@ def test_full_setup_asks_everything(world, answers):
     assert (cfg.current_salary, cfg.expected_salary) == ("25,000 EGP", "40,000 EGP")
     assert cfg.queries == ['hiring "AI Engineer"', "one more"]
     assert (cfg.max_emails_per_day, cfg.max_pages, cfg.active_hours, cfg.report_time) == (10, 1, [9, 18], "21:00")
-    assert world.schedule == ["off"] and config.problems(cfg) == []
+    assert cfg.tailor_cv and world.schedule == ["off"] and config.problems(cfg) == []
 
 
 def test_risks_must_be_accepted(world, answers):
