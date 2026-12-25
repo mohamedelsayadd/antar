@@ -1,3 +1,4 @@
+import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -8,7 +9,7 @@ from test_db import post
 from test_wizard import CV_TEXT, pdf
 
 from antar import __main__ as cli
-from antar import agent, approvals, chatgpt, claude, config, db, job, linkedin, prefill, schedule, steps, ui
+from antar import agent, approvals, chatgpt, claude, config, db, job, linkedin, prefill, schedule, steps, tailor, ui
 
 PORT = 8765
 URL = f"http://127.0.0.1:{PORT}"
@@ -327,6 +328,81 @@ def test_no_approval_during_a_run(client, drafts):
     with config.lock():
         response = client.post("/api/posts/d0/approve", json={"subject": "S", "body": BODY})
     assert (response.status_code, response.json()["code"]) == (409, "busy") and drafts.sent == []
+
+
+# CVs
+
+
+@pytest.fixture
+def link_post(cfg, tailoring):
+    with db.connect() as conn:
+        db.add_post(conn, post("l1", body="Apply through our form"), "link")
+        db.update_post(conn, "l1", role="Backend Developer")
+        conn.execute("UPDATE posts SET updated_at = '2026-12-01T00:00:00+00:00'")
+    return tailoring
+
+
+def test_a_cv_is_written_on_the_first_click_only(client, link_post, home):
+    def item():
+        return client.get("/api/posts?list=link").json()["items"][0]
+
+    assert item()["cv"] == "" and client.get("/api/posts/l1/cv").json()["code"] == "cv_not_found"
+    for _ in range(2):
+        assert client.post("/api/posts/l1/cv").status_code == 202
+        assert (finished(client)["name"], finished(client)["state"]) == ("cv-l1", "done")
+    assert link_post.created == [("l1", "Backend Developer")] and item()["cv"] == "tailored"
+    response = client.get("/api/posts/l1/cv")
+    assert response.content == b"tailored for l1" and response.headers["content-type"] == "application/pdf"
+    assert 'filename="Sara_Ali_CV.pdf"' in response.headers["content-disposition"]
+    with db.connect() as conn:  # the post keeps its place in the list and is not reported again
+        assert db.get_post(conn, "l1")["updated_at"] == "2026-12-01T00:00:00+00:00"
+    later = time.time() + 10
+    os.utime(home / "cv.pdf", (later, later))
+    assert item()["cv"] == ""
+
+
+@pytest.mark.parametrize(
+    "failure,code",
+    [
+        (tailor.TailorError("The CV is longer than 2 pages"), "tailor_failed"),
+        (ValueError("usage_limit_exceeded"), "llm_limit"),
+        (chatgpt.LoginExpired("Not signed in"), "login_expired"),
+    ],
+)
+def test_a_failed_cv_has_a_reason_and_no_file(client, link_post, failure, code):
+    link_post.failure = failure
+    client.post("/api/posts/l1/cv")
+    assert finished(client)["error"]["code"] == code
+    assert client.get("/api/posts/l1/cv").status_code == 400
+
+
+def test_no_cv_is_written_during_a_run_or_for_other_posts(client, cfg, link_post, drafts):
+    for key in ("d0", "unknown", "..%2F..%2Fsecrets"):
+        assert client.post(f"/api/posts/{key}/cv").status_code in (400, 404, 405)
+        assert client.get(f"/api/posts/{key}x/cv").status_code in (400, 404, 405)
+    with config.lock():
+        client.post("/api/posts/l1/cv")
+        assert finished(client)["error"]["code"] == "busy"
+    cfg.tailor_cv = False
+    config.save(cfg)
+    assert client.post("/api/posts/l1/cv").json()["code"] == "cv_not_found"
+    assert link_post.created == []
+
+
+def test_view_choose_and_download_the_cv_that_was_sent(client, tailoring, drafts):
+    config.write_private("cvs/d0.pdf", b"tailored")
+    with db.connect() as conn:
+        db.update_post(conn, "d0", cv="tailored")
+        db.update_post(conn, "d1", cv="tailored")
+    config.write_private("cvs/d1.pdf", b"tailored too")
+    assert client.get("/api/posts/d0/cv").content == b"tailored"
+    client.post("/api/posts/d0/approve", json={"subject": "S", "body": BODY})
+    client.post("/api/posts/d1/approve", json={"subject": "S", "body": BODY, "original_cv": True})
+    sent = [part.get_content() for message in drafts.sent for part in message.iter_attachments()]
+    assert sent == [b"tailored", b"%PDF-1.4 original cv"]
+    assert client.put("/api/cv", content=pdf(CV_TEXT)).status_code == 200
+    assert [client.get(f"/api/posts/{key}/cv").content for key in ("d0", "d1")] == sent
+    assert [item["cv"] for item in client.get("/api/posts?list=applied").json()["items"]] == ["original", "tailored"]
 
 
 # Start

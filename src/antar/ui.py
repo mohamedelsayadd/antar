@@ -20,7 +20,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from antar import approvals, chatgpt, claude, config, db, prefill, schedule, steps
+from antar import approvals, chatgpt, claude, config, db, mail, prefill, schedule, steps, tailor
 from antar.config import UserError
 
 HEADERS = {
@@ -300,9 +300,14 @@ def posts(
 
 
 @api.post("/posts/{key}/approve")
-def approve(key: str, subject: Annotated[str, Body()], body: Annotated[str, Body()]) -> dict[str, str]:
+def approve(
+    key: str,
+    subject: Annotated[str, Body()],
+    body: Annotated[str, Body()],
+    original_cv: Annotated[bool, Body()] = False,
+) -> dict[str, str]:
     with config.lock():
-        return approvals.approve(config.load(), key, subject, body)
+        return approvals.approve(config.load(), key, subject, body, original_cv)
 
 
 @api.post("/posts/{key}/reject")
@@ -310,6 +315,34 @@ def reject(key: str) -> dict[str, str]:
     with config.lock():
         approvals.reject(config.load(), key)
     return {"result": "skipped"}
+
+
+@api.post("/posts/{key}/cv", status_code=202)
+def write_cv(session: CurrentSession, key: str) -> Task:
+    """Write the CV for a job that the user applies to themselves."""
+    cfg = config.load()
+    with db.connect() as conn:
+        row = db.get_post(conn, key)
+    if not row or row["status"] != "link" or not cfg.tailor_cv:
+        raise UserError("There is no CV to write for this post.", "cv_not_found")
+
+    def work(task: Task) -> dict:
+        with _llm_errors():
+            tailor.create(cfg, key, row["role"], row["body"])
+        return {}
+
+    return session.start(f"cv-{key}", work)
+
+
+@api.get("/posts/{key}/cv")
+def get_cv(key: str) -> FileResponse:
+    cfg = config.load()
+    with db.connect() as conn:
+        row = db.get_post(conn, key)
+    if not (file := row and tailor.file_for(cfg, row)):
+        raise UserError("There is no CV for this post.", "cv_not_found")
+    name = mail.cv_filename(cfg)
+    return FileResponse(file, media_type="application/pdf", filename=name, content_disposition_type="inline")
 
 
 # The app

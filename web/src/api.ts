@@ -34,6 +34,7 @@ export type Config = {
   llm_model: string;
   accepted_risks: boolean;
   ask_before_applying: boolean;
+  tailor_cv: boolean;
   notes: string;
 };
 
@@ -64,6 +65,8 @@ export type Post = {
   approval: "" | "waiting" | "approved";
   sent_at: string | null;
   expires_at: string | null;
+  /** Which CV is sent or was made; empty if there is none to show. */
+  cv: "" | "tailored" | "original" | "fallback";
 };
 
 export type ListName = "waiting" | "applied" | "link";

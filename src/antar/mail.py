@@ -5,6 +5,7 @@ import logging
 import re
 import smtplib
 import sqlite3
+from collections import Counter
 from datetime import UTC, datetime, timedelta
 from email.headerregistry import Address
 from email.message import EmailMessage
@@ -74,12 +75,14 @@ def _message(cfg: Config, to: str, subject: str, body: str) -> EmailMessage:
     return message
 
 
-def application(cfg: Config, to: str, subject: str, body: str) -> EmailMessage:
-    """An application with the signature and the original CV."""
+def cv_filename(cfg: Config) -> str:
+    return f"{re.sub(r'\W+', '_', cfg.name).strip('_')}_CV.pdf"
+
+
+def application(cfg: Config, to: str, subject: str, body: str, cv: bytes) -> EmailMessage:
+    """An application with the signature and the CV."""
     message = _message(cfg, to, subject, f"{body.strip()}\n\n{cfg.name}\n{cfg.phone}\n{cfg.email}\n")
-    filename = f"{re.sub(r'\W+', '_', cfg.name).strip('_')}_CV.pdf"
-    cv = (config.HOME / "cv.pdf").read_bytes()
-    message.add_attachment(cv, maintype="application", subtype="pdf", filename=filename)
+    message.add_attachment(cv, maintype="application", subtype="pdf", filename=cv_filename(cfg))
     return message
 
 
@@ -139,11 +142,18 @@ def report(conn: sqlite3.Connection, now: datetime) -> str:
     lines = [f"Since {datetime.fromisoformat(since).astimezone():%d %b %H:%M}: {len(rows)} posts ({counts})."]
     if waiting := db.waiting(conn):
         lines += ["", f"{waiting} applications waiting for your approval — open Antar (`antar ui`) to review."]
+    if cvs := cv_counts(Counter(row["cv"] for row in by_status.get("applied", []))):
+        lines += ["", f"CVs sent: {cvs}."]
     for title, items in sections:
         if items:
             lines += ["", f"{title}:", *(f"  - {item}" for item in items)]
     lines += ["", f"{usage['runs']} runs used {usage['input']:,} input and {usage['output']:,} output LLM tokens."]
     return "\n".join(lines) + "\n"
+
+
+def cv_counts(kinds: Counter[str]) -> str:
+    names = {"tailored": "tailored", "fallback": "original (tailoring failed)", "original": "original"}
+    return ", ".join(f"{kinds[kind]} {name}" for kind, name in names.items() if kinds[kind])
 
 
 def session_warnings(conn: sqlite3.Connection, now: datetime | None = None) -> list[str]:

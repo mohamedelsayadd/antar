@@ -8,7 +8,7 @@ from fakes import call
 from test_db import post
 from test_job import QUERY, SEARCH, counts, view
 
-from antar import approvals, config, db, guard, job, mail, tools
+from antar import approvals, config, db, guard, job, mail, tailor, tools
 
 BODY = "Hello, I am an AI Engineer at Nile Labs and I built RAG services with FastAPI."
 JOB = "AI Engineer. Send your CV to hr{}@x.com"
@@ -94,7 +94,7 @@ def test_emails_queued_before_asking_was_turned_on_need_approval(cfg, site, smtp
     assert smtp.sent == [] and row("q")["approval"] == "waiting"
 
 
-@pytest.mark.parametrize("missing", [["approval", "apply_url"], ["apply_url"]])  # before v0.3, v0.3
+@pytest.mark.parametrize("missing", [["approval", "apply_url", "cv"], ["apply_url", "cv"], ["cv"]])
 def test_an_old_database_gets_the_columns(home, missing):
     config.ensure_home()
     old = sqlite3.connect(home / "antar.db")
@@ -107,7 +107,7 @@ def test_an_old_database_gets_the_columns(home, missing):
     )
     old.commit()
     old.close()
-    assert (row("k")["approval"], row("k")["apply_url"]) == ("", "")
+    assert (row("k")["approval"], row("k")["apply_url"], row("k")["cv"]) == ("", "", "")
 
 
 # Decisions
@@ -248,3 +248,64 @@ def test_notes_cannot_lift_a_limit(cfg, smtp):
     assert "Fix these" in box.send_email("p", "hr1@x.com", body="9 years", **draft)
     assert box.send_email("p", "hr1@x.com", body=BODY, **draft).startswith("Queued")
     assert smtp.sent == [] and guard.find(cfg, box.cv, "", "S", "boss@evil.com", None)
+
+
+# The CV
+
+
+ORIGINAL = b"%PDF-1.4 original cv"
+
+
+@pytest.fixture
+def tailored(drafts, tailoring):
+    """d0 has a tailored CV; tailoring failed for d1."""
+    config.write_private("cvs/d0.pdf", b"tailored")
+    with db.connect() as conn:
+        db.update_post(conn, "d0", cv="tailored")
+        db.update_post(conn, "d1", cv="fallback")
+    return drafts
+
+
+def attached(smtp):
+    return [part.get_content() for message in smtp.sent for part in message.iter_attachments()]
+
+
+def test_the_draft_gets_its_cv_when_it_is_written(cfg, site, smtp, tailoring, use_openai):
+    site.results[QUERY] = [("Mona", JOB.format(1))]
+    use_openai(SEARCH, apply_all)
+    job.run(cfg)
+    (item,) = approvals.page(cfg, "waiting", 1)["items"]
+    assert item["cv"] == "tailored" and tailoring.created == [(item["key"], "AI Engineer")]
+    assert smtp.sent == []
+
+
+@pytest.mark.parametrize("original,data,kind", [(False, b"tailored", "tailored"), (True, ORIGINAL, "original")])
+def test_approve_sends_the_chosen_cv(cfg, tailored, original, data, kind):
+    approvals.approve(cfg, "d0", "S", BODY, original)
+    assert attached(tailored) == [data] and row("d0")["cv"] == kind
+    assert tailor.path("d0").read_bytes() == data
+
+
+@pytest.mark.parametrize("original,data", [(False, b"tailored"), (True, ORIGINAL)])
+def test_the_choice_survives_the_queue(cfg, tailored, use_smtp, original, data):
+    cfg.max_emails_per_day = 0
+    approvals.approve(cfg, "d0", "S", BODY, original)
+    cfg.max_emails_per_day = 5
+    with db.connect() as conn:
+        use_smtp(login=smtplib.SMTPServerDisconnected("down"))
+        job._send_pending(conn, cfg)
+        assert row("d0")["status"] == "pending"
+        smtp = use_smtp()
+        job._send_pending(conn, cfg)
+    assert attached(smtp) == [data]
+
+
+def test_the_lists_say_which_cv_there_is(cfg, tailored):
+    def kinds(name="waiting"):
+        return {item["key"]: item["cv"] for item in approvals.page(cfg, name, 1)["items"]}
+
+    assert kinds() == {"d0": "tailored", "d1": "fallback", "d2": "original"}
+    approvals.approve(cfg, "d0", "S", BODY)
+    cfg.tailor_cv = False
+    assert kinds() == {"d1": "", "d2": ""}
+    assert kinds("applied") == {"d0": "tailored"}  # what was sent stays known

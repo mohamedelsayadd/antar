@@ -7,7 +7,7 @@ const MAX_NOTES = 2000;
 
 export function Applying(props: CardProps) {
   const { t } = useLanguage();
-  const form = useConfigForm(["ask_before_applying", "notes"], props);
+  const form = useConfigForm(["ask_before_applying", "tailor_cv", "notes"], props);
   const [confirmed, setConfirmed] = useState(false);
   const isNewlyAutomatic = !form.values.ask_before_applying && props.state.config.ask_before_applying;
   return (
@@ -29,6 +29,16 @@ export function Applying(props: CardProps) {
           <p className="mb-2">{t("applying.auto_warning")}</p>
           <Check label={t("applying.auto_confirm")} checked={confirmed} onChange={setConfirmed} />
         </Notice>
+      )}
+      {!form.isStep && (
+        <div>
+          <Check
+            label={t("applying.tailor")}
+            checked={!!form.values.tailor_cv}
+            onChange={(tailor_cv) => form.set({ tailor_cv })}
+          />
+          <p className="mt-1 ps-8 text-sm text-slate-600">{t("applying.tailor_hint")}</p>
+        </div>
       )}
       <Field
         multiline

@@ -31,7 +31,7 @@ def run(cfg: Config) -> str:
             _run_agents(conn, box, tokens)
         finally:
             mail.add_usage(conn, tokens, box.warnings)
-            summary = _summary(conn, now, tokens, box.warnings)
+            summary = _summary(conn, now, tokens, box)
             db.set_state(conn, "last_run_summary", summary)
             logger.info("Run finished: %s", summary)
             send_alert(conn, cfg)
@@ -136,13 +136,15 @@ def _llm_failed(conn: sqlite3.Connection, box: Toolbox, kind: str, error: Except
         box.warnings.append(f"The LLM did not answer ({type(error).__name__}); Antar tries again every hour.")
 
 
-def _summary(conn: sqlite3.Connection, start: datetime, tokens: Counter[str], warnings: list[str]) -> str:
+def _summary(conn: sqlite3.Connection, start: datetime, tokens: Counter[str], box: Toolbox) -> str:
     rows = conn.execute(
         "SELECT status, count(*) AS n FROM posts WHERE updated_at >= ? GROUP BY status", (db.iso(start),)
     ).fetchall()
     counts = ", ".join(f"{row['n']} {row['status']}" for row in rows) or "nothing new"
     text = f"{counts}; {tokens['input']:,} input and {tokens['output']:,} output tokens"
-    return "\n".join([text, *(f"Warning: {warning}" for warning in warnings)])
+    if cvs := mail.cv_counts(box.cvs):
+        text += f"; CVs written: {cvs}"
+    return "\n".join([text, *(f"Warning: {warning}" for warning in box.warnings)])
 
 
 def send_alert(conn: sqlite3.Connection, cfg: Config) -> None:

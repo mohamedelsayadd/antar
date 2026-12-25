@@ -4,7 +4,7 @@ import logging
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
-from antar import config, db, guard, job, posts, tools
+from antar import config, db, guard, job, posts, tailor, tools
 from antar.config import Config, UserError
 
 PAGE_SIZE = 20
@@ -35,7 +35,7 @@ def _undecided(conn: sqlite3.Connection, cfg: Config, key: str) -> sqlite3.Row:
     return row
 
 
-def approve(cfg: Config, key: str, subject: str, body: str) -> dict[str, str]:
+def approve(cfg: Config, key: str, subject: str, body: str, original_cv: bool = False) -> dict[str, str]:
     """Check the edited email and send it the normal way. The caller holds the lock."""
     if not config.load_secrets().get("gmail_address"):
         raise UserError("Gmail is not connected.", "gmail_missing")
@@ -48,7 +48,8 @@ def approve(cfg: Config, key: str, subject: str, body: str) -> dict[str, str]:
         if repeated := tools.already_applied(conn, cfg, row["to_email"], row["company"], row["role"]):
             db.update_post(conn, key, status="skipped", reason=repeated)
             return {"result": "skipped", "reason": repeated}
-        db.update_post(conn, key, subject=subject, email_body=body, approval="approved")
+        cv = "original" if original_cv else row["cv"]
+        db.update_post(conn, key, subject=subject, email_body=body, approval="approved", cv=cv)
         if tools.under_daily_cap(conn, cfg):
             status = tools.deliver(conn, cfg, key, row["to_email"], subject, body)
         else:
@@ -87,5 +88,6 @@ def _view(cfg: Config, row: sqlite3.Row) -> dict[str, object]:
         "text": row["body"],
         "to": row["recipient"] or row["to_email"],
         "body": row["email_body"],
+        "cv": tailor.shown(cfg, row),
         "expires_at": db.iso(expires) if row["approval"] == "waiting" else None,
     }

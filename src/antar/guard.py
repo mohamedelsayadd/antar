@@ -34,7 +34,7 @@ _MONTHS = ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct",
 _NUMBER_WORDS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
 _NUMBER = re.compile(r"(?<!\w)(\d{1,3}(?:[., ]\d{3})+(?!\d)|\d+(?:\.\d+)?)(\s?(?:k\b|thousand\b|[أا]لف))?", re.I)
 _YEARS_IN_WORDS = re.compile(rf"\b({'|'.join(_NUMBER_WORDS)})\b(?=\W+years?\b)", re.I)
-_URL = re.compile(
+URL = re.compile(
     r"(?:https?://|www\.)\S+|\b(?:[\w-]+\.)+(?:com|net|org|io|co|ai|me|dev|app|ly|info|biz|xyz|link|site|online|top|ru|cn)"
     r"\b(?:/\S*)?",
     re.I,
@@ -182,7 +182,7 @@ def find(cfg: Config, cv: str, post: str, subject: str, body: str, evidence: lis
         found += [("false_evidence", repr(quote)) for quote in quotes if plain(quote) not in plain(source)]
     if unknown := _numbers(text) - _numbers(source):
         found.append(("numbers", ", ".join(f"{n:g}" for n in sorted(unknown))))
-    contacts = [match.rstrip(".,;:!?)»\"'") for match in EMAIL.findall(text) + _URL.findall(EMAIL.sub(" ", text))]
+    contacts = [match.rstrip(".,;:!?)»\"'") for match in EMAIL.findall(text) + URL.findall(EMAIL.sub(" ", text))]
     if any(re.sub(r"^https?://|^www\.", "", c.lower()).rstrip("/") not in source.lower() for c in contacts):
         found.append(("contact", ""))
     for field in _ASKS:

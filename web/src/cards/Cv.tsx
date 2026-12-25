@@ -50,7 +50,7 @@ export function Cv({ state, onState }: CardProps) {
       </label>
       {!state.missing.includes("cv") && !error && <Notice look="good">{t("cv.saved")}</Notice>}
       <ErrorNote error={error} />
-      <p className="text-sm text-slate-600">{t("cv.attached")}</p>
+      <p className="text-sm text-slate-600">{t(state.config.tailor_cv ? "cv.tailored" : "cv.attached")}</p>
     </Card>
   );
 }

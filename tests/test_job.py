@@ -166,6 +166,32 @@ def test_pending_is_sent_first_and_without_the_llm(cfg, site, smtp, use_openai):
     assert counts() == {"applied": 1, "pending": 1, "skipped": 1}
 
 
+def test_a_run_writes_one_cv_per_email_and_counts_its_tokens(cfg, site, smtp, use_openai, monkeypatch):
+    from test_tailor import ANSWER
+
+    from antar import tailor
+
+    cfg.tailor_cv = True
+    monkeypatch.setattr(tailor, "render", lambda html: html.encode())
+    monkeypatch.setattr(tailor, "count_pages", lambda pdf: 1)
+    site.results[QUERY] = [("Mona", "Backend Developer, hr@x.com"), ("Omar", "Not a job")]
+
+    def decide(body):
+        first, second = sorted(view(body)["posts"], key=lambda p: p["author"])
+        return [
+            call("send_email", post_id=first["post_id"], to="hr@x.com", role="Backend Developer", company="Nile",
+                 subject="Job", body="I am an AI Engineer at Nile Labs", evidence=["AI Engineer at Nile Labs"]),
+            call("record_decisions", decisions=[{"post_id": second["post_id"], "decision": "skip", "reason": "no"}]),
+        ]  # fmt: skip
+
+    fake = use_openai(SEARCH, decide, json.dumps(ANSWER))
+    summary = job.run(cfg)
+    assert len(fake.requests) == 3
+    assert summary == "1 applied, 1 skipped; 300 input and 30 output tokens; CVs written: 1 tailored"
+    (cv,) = smtp.sent[0].iter_attachments()
+    assert b"Backend Developer" in cv.get_content() and cv.get_filename() == "Sara_Ali_CV.pdf"
+
+
 def test_incomplete_config_stops_before_anything(cfg, site, use_openai):
     cfg.phone = ""
     with pytest.raises(config.ConfigError, match="phone is missing"):
