@@ -40,14 +40,14 @@ def forget_the_check(hours):
         db.set_state(conn, "update_checked", db.iso(datetime.now(UTC) - timedelta(hours=hours)))
 
 
-def test_pypi_is_asked_once_a_day(home, pypi):
+def test_pypi_is_asked_every_six_hours(home, pypi):
     pypi["answers"] = [released("0.10.0")]
     expected = {"current": "0.9.0", "latest": "0.10.0", "available": True, "failed": False}
     assert update.check() == update.check() == expected and pypi["asked"] == 1
-    forget_the_check(hours=23)
+    forget_the_check(hours=5)
     update.check()
     assert pypi["asked"] == 1
-    forget_the_check(hours=25)
+    forget_the_check(hours=7)
     update.check()
     assert pypi["asked"] == 2
 

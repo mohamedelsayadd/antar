@@ -63,7 +63,7 @@ Out of scope (MVP):
 - FR-22: `antar status` shall show the last run, today's counts, and the session, LLM and Gmail health.
 
 ### Data
-- FR-23: All state shall be local: config, tokens, the LinkedIn browser profile, and the seen/applications store in SQLite (stdlib `sqlite3`). Antar runs no telemetry and has no server of ours. (Acceptance: no network calls go anywhere other than LinkedIn, OpenAI and Gmail SMTP; since v0.5 also PyPI, once a day.)
+- FR-23: All state shall be local: config, tokens, the LinkedIn browser profile, and the seen/applications store in SQLite (stdlib `sqlite3`). Antar runs no telemetry and has no server of ours. (Acceptance: no network calls go anywhere other than LinkedIn, OpenAI and Gmail SMTP; since v0.5 also PyPI, at most every 6 hours, or every hour when the user opens the page with the icon.)
 
 ## Non-Functional Requirements
 - NFR-1a [Architecture]: Antar is a real tool-calling agent built on LangChain Deep Agents (`deepagents`). The agent runs the search with the user's configured queries only and decides which posts fit, whom to email and what to write. LinkedIn search, the store, email sending and the report are tools; every hard limit (search budget, daily cap, never-twice, recipient must appear in the post, stop on login/captcha) is enforced inside the tools, never left to the model.
