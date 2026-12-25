@@ -5,7 +5,7 @@ import { useLanguage } from "./i18n";
 
 const SCRIPT = "https://raw.githubusercontent.com/mohamedelsayadd/antar/main/install";
 const INSTALL = navigator.userAgent.includes("Windows")
-  ? `powershell -ExecutionPolicy ByPass -c "irm ${SCRIPT}.ps1 | iex"`
+  ? `powershell -ExecutionPolicy ByPass -c "(iwr -useb ${SCRIPT}.ps1).Content | iex"`
   : `curl -LsSf ${SCRIPT}.sh | sh`;
 const TRIES = 90; // every 2 seconds: 3 minutes
 

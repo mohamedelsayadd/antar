@@ -1,5 +1,5 @@
 # Installs or upgrades Antar on Windows, for this user only. Run it again at any time; your data is kept.
-#   powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/mohamedelsayadd/antar/main/install.ps1 | iex"
+#   powershell -ExecutionPolicy ByPass -c "(iwr -useb https://raw.githubusercontent.com/mohamedelsayadd/antar/main/install.ps1).Content | iex"
 
 function Install-Antar {
     $ErrorActionPreference = 'Stop'
@@ -25,10 +25,16 @@ function Install-Antar {
     if ($LASTEXITCODE -ne 0) { Stop-Install 'find the folder for programs' 'Update uv with: uv self update.' }
     $antar = Join-Path $bin 'antar.exe'
     if (Test-Path $antar) {
-        # Versions before 0.5 do not know this command and answer 2. Start-Process keeps their message off the screen.
-        $stop = Start-Process $antar 'stop' -Wait -PassThru -WindowStyle Hidden
-        if ($stop.ExitCode -eq 1) {
-            Stop-Install 'close the old version' 'Antar is searching right now. Wait a few minutes.'
+        # A search ends by itself after at most 33 minutes.
+        for ($waited = 0; $true; $waited += 15) {
+            # Versions before 0.5 do not know this command and answer 2. Start-Process keeps their message off the screen.
+            $stop = Start-Process $antar 'stop' -Wait -PassThru -WindowStyle Hidden
+            if ($stop.ExitCode -ne 1) { break }
+            if ($waited -ge 2100) {
+                Stop-Install 'close the old version' 'Antar is searching right now. Wait a few minutes.'
+            }
+            if ($waited -eq 0) { Write-Host 'Antar is searching right now; waiting for it to finish...' }
+            Start-Sleep -Seconds 15
         }
     }
 

@@ -75,15 +75,25 @@ jobs:
         run: |
           if ANTAR_INSTALL_SOURCE=/missing.whl sh install.sh 2> error.txt; then exit 1; fi
           grep "This step failed: install Antar" error.txt
+      # The line from the README, over HTTPS, but with the scripts of this commit and the wheel from above.
       - name: Install
         if: runner.os != 'Windows'
-        run: cat install.sh | ANTAR_INSTALL_SOURCE="$(ls "$PWD"/dist/*.whl)" sh
-      - name: Install
+        run: |
+          line=$(grep '^curl .*/install\.sh | sh$' README.md)
+          line=${line/mohamedelsayadd\/antar\/main/$GITHUB_REPOSITORY/$GITHUB_SHA}
+          echo "$line" | grep "$GITHUB_SHA"
+          ANTAR_INSTALL_SOURCE="$(ls "$PWD"/dist/*.whl)" sh -c "$line"
+          "$HOME/.local/bin/antar" --version
+      - name: Install with Windows PowerShell 5.1
         if: runner.os == 'Windows'
         shell: powershell
         run: |
           $env:ANTAR_INSTALL_SOURCE = (Get-Item dist\*.whl).FullName
-          Get-Content -Raw install.ps1 | Invoke-Expression
+          $line = (Select-String -Path README.md -Pattern '^powershell .*/install\.ps1').Line
+          $line = $line.Replace('mohamedelsayadd/antar/main', "$env:GITHUB_REPOSITORY/$env:GITHUB_SHA")
+          if (-not $line.Contains($env:GITHUB_SHA)) { throw "Unexpected line in the README: $line" }
+          Invoke-Expression $line
+          exit $LASTEXITCODE
       - name: The command and the page work
         run: |
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
@@ -96,12 +106,15 @@ jobs:
         run: |
           cat install.sh | ANTAR_INSTALL_SOURCE="$(ls "$PWD"/dist/*.whl)" sh
           antar --version
-      - name: Install again
+      - name: Install again with PowerShell 7
         if: runner.os == 'Windows'
-        shell: powershell
+        shell: pwsh
         run: |
           $env:ANTAR_INSTALL_SOURCE = (Get-Item dist\*.whl).FullName
-          Get-Content -Raw install.ps1 | Invoke-Expression
+          $line = (Select-String -Path README.md -Pattern '^powershell .*/install\.ps1').Line
+          $line = $line.Replace('mohamedelsayadd/antar/main', "$env:GITHUB_REPOSITORY/$env:GITHUB_SHA")
+          Invoke-Expression ($line -replace '^powershell', 'pwsh')
+          if ($LASTEXITCODE -ne 0) { exit 1 }
           antar --version
       - name: The icon starts Antar
         run: |

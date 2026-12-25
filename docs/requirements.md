@@ -63,14 +63,14 @@ Out of scope (MVP):
 - FR-22: `antar status` shall show the last run, today's counts, and the session, LLM and Gmail health.
 
 ### Data
-- FR-23: All state shall be local: config, tokens, the LinkedIn browser profile, and the seen/applications store in SQLite (stdlib `sqlite3`). Antar runs no telemetry and has no server of ours. (Acceptance: no network calls go anywhere other than LinkedIn, OpenAI and Gmail SMTP; since v0.5 also PyPI, once a day.)
+- FR-23: All state shall be local: config, tokens, the LinkedIn browser profile, and the seen/applications store in SQLite (stdlib `sqlite3`). Antar runs no telemetry and has no server of ours. (Acceptance: no network calls go anywhere other than LinkedIn, OpenAI and Gmail SMTP; since v0.5 also PyPI, at most every 6 hours, or every hour when the user opens the page with the icon.)
 
 ## Non-Functional Requirements
 - NFR-1a [Architecture]: Antar is a real tool-calling agent built on LangChain Deep Agents (`deepagents`). The agent runs the search with the user's configured queries only and decides which posts fit, whom to email and what to write. LinkedIn search, the store, email sending and the report are tools; every hard limit (search budget, daily cap, never-twice, recipient must appear in the post, stop on login/captcha) is enforced inside the tools, never left to the model.
 - NFR-1 [Simplicity]: The codebase stays minimal and is written from scratch. It is a small CLI plus the job plus only the LinkedIn code we need (login + `search_posts` with our "Load more" patch), vendored from `stickerdaniel/linkedin-mcp-server` (Apache-2.0, Patchright) with its NOTICE kept. We may copy the ChatGPT OAuth code from Hermes (MIT) with attribution.
 - NFR-2 [Portability]: Python 3.12 + uv, with no Docker. Supports Linux, macOS and Windows; CI runs the tests on all three.
 - NFR-3 [Security]: Tokens, the app password and the browser profile are stored in the user's data dir with owner-only permissions (OS keyring for secrets where available). They are never logged.
-- NFR-4 [Reliability]: Network timeouts on LinkedIn, OpenAI and SMTP calls. One failing query doesn't kill the run. An SMTP failure leaves the post pending, not marked applied.
+- NFR-4 [Reliability]: Network timeouts on LinkedIn, OpenAI and SMTP calls. A query may take 3 minutes and a run 30; if a run still hangs after 33 minutes, its process ends, so the locks are never held for hours. One failing query doesn't kill the run. An SMTP failure leaves the post pending, not marked applied.
 - NFR-5 [Anti-ban]: Human-like pacing only: caps, jitter, active hours, sleeps, a real browser (hidden during searches, visible only for the LinkedIn sign-in), and the same profile and IP (the user's own machine). No fingerprint spoofing, no captcha solving. The README states that automation breaks LinkedIn's ToS and nothing is guaranteed.
 - NFR-6 [Cost]: The prefilter and dedupe run inside the search tool, so the model only sees new, unfiltered posts (empty hourly runs still cost one short agent loop). The search tool accepts only the user's configured queries. Post text sent to the LLM is truncated (default 1000 chars).
 - NFR-7 [Config]: Every cap and threshold is set in the config file with a default: `MAX_QUERIES`, `MAX_PAGES`, `MAX_EMAILS_PER_DAY`, active hours, jitter, cooldown, `REPORT_TIME`, and the LLM model id.

@@ -63,6 +63,7 @@ class Session:
         self.claude: tuple[str, str] | None = None  # PKCE verifier and state of an open sign-in
         self.stop: Callable[[], None] = lambda: None
         self.was_used = False  # by an open page, since the last check
+        self.was_opened = False  # with the icon, since the last look for an update
         self._codes: dict[str, float] = {}
         self._lock = threading.Lock()
 
@@ -406,8 +407,10 @@ def get_cv(key: str) -> FileResponse:
 
 
 @api.get("/update")
-def check_for_update() -> dict[str, Any]:
-    return update.check()
+def check_for_update(session: CurrentSession) -> dict[str, Any]:
+    hours = update.CHECK_HOURS_ICON if session.was_opened else update.CHECK_HOURS
+    session.was_opened = False
+    return update.check(hours)
 
 
 @api.post("/update", status_code=202)
@@ -423,6 +426,7 @@ def start_update(session: CurrentSession) -> dict:
 @api.post("/link")
 def new_link(session: CurrentSession) -> dict[str, str]:
     """For `antar open`, which knows the token but must not put it on a command line."""
+    session.was_opened = True
     return {"code": session.new_code()}
 
 

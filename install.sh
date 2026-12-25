@@ -19,6 +19,19 @@ install_uv() {
   rm -f "$script"
 }
 
+# A search ends by itself after at most 33 minutes.
+stop_antar() {
+  waited=0
+  while true; do
+    "$1" stop >/dev/null 2>&1 # versions before 0.5 do not know this and answer 2
+    [ $? -eq 1 ] || return 0
+    [ "$waited" -lt 2100 ] || fail "close the old version" "Antar is searching right now. Wait a few minutes."
+    [ "$waited" -gt 0 ] || echo "Antar is searching right now; waiting for it to finish..."
+    sleep 15
+    waited=$((waited + 15))
+  done
+}
+
 main() {
   PATH="$PATH:$HOME/.local/bin:$HOME/.cargo/bin"
   export PATH
@@ -26,10 +39,7 @@ main() {
 
   bin=$(uv tool dir --bin) || fail "find the folder for programs" "Update uv with: uv self update."
   antar="$bin/antar"
-  if [ -x "$antar" ]; then
-    "$antar" stop >/dev/null 2>&1 # versions before 0.5 do not know this and answer 2
-    [ $? -ne 1 ] || fail "close the old version" "Antar is searching right now. Wait a few minutes."
-  fi
+  [ ! -x "$antar" ] || stop_antar "$antar"
 
   echo "Installing Antar..."
   # ANTAR_INSTALL_SOURCE is only for tests: a wheel to install instead of the released version.

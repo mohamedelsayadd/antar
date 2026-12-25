@@ -1,6 +1,6 @@
 import os
 import time
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -186,6 +186,7 @@ def site(monkeypatch):
     queries = ['hiring "AI Engineer"', 'hiring "AI Engineer" Egypt', 'hiring "AI Engineer" remote']
     fake.results = dict.fromkeys(queries, [])
     monkeypatch.setattr(linkedin, "open_browser", fake.open_browser)
+    monkeypatch.setattr(linkedin, "time_limit", lambda *_: nullcontext())
     monkeypatch.setattr(linkedin, "is_signed_in", lambda context: fake.signed_in)
     monkeypatch.setattr(linkedin, "search_posts", fake.search_posts)
     return fake

@@ -3,7 +3,7 @@
 Modified from mcp-server-linkedin v4.33.0 (commit 8f12c5c), Copyright 2025-2026 Daniel Sticker,
 Apache License 2.0 (see LICENSE-APACHE and NOTICE). Changes: reduced to post search and manual
 sign-in, ported to the synchronous API, "Load more" and permalink fixes, stops on throttled pages, post URNs
-read per search result.
+read per search result, time limits.
 """
 
 import logging
@@ -11,19 +11,28 @@ import re
 import shlex
 import subprocess
 import sys
+import threading
 import time
+from asyncio.subprocess import Process
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from urllib.parse import quote_plus, urlsplit
+from weakref import WeakSet
 
-from patchright.sync_api import BrowserContext, Error, Page, Response, sync_playwright
+from patchright.sync_api import Browser, BrowserContext, Error, Page, Playwright, Request, Response, sync_playwright
 
-from antar import config
+from antar import config, window
 
 HOME_URL = "https://www.linkedin.com/feed/"
 LOGIN_URL = "https://www.linkedin.com/login"
 LOGIN_TIMEOUT = 600
 CLICKS_PER_PAGE = 5
+# Seconds
+START_LIMIT = 90
+CLOSE_LIMIT = 30
+QUERY_LIMIT = 180
+LOAD_MORE_LIMIT = 90  # leaves enough of QUERY_LIMIT to read the results
+BODY_WAIT = 5
 
 _HOST = re.compile(r"^(?:[a-z0-9-]+\.)*linkedin\.com$")
 _BLOCKED_PATHS = ("/checkpoint", "/challenge", "/uas/consumer-email-challenge")
@@ -64,6 +73,7 @@ _FOOTER = [
 ]
 
 logger = logging.getLogger(__name__)
+_stopped: WeakSet = WeakSet()  # the drivers that a time limit has ended
 
 
 class SessionExpired(Exception):
@@ -72,6 +82,60 @@ class SessionExpired(Exception):
 
 class Blocked(Exception):
     """LinkedIn shows a checkpoint, restriction or throttling page. Never try to pass it."""
+
+
+class TimedOut(Error):
+    """A step took too long, so its browser was closed."""
+
+
+def _driver(target: Playwright | Browser | BrowserContext | Page) -> Process:
+    return target._impl_obj._connection._transport._proc  # there is no public way to it
+
+
+@contextmanager
+def time_limit(target: Playwright | Browser | BrowserContext | Page, seconds: float, step: str) -> Iterator[None]:
+    """Stop the browser if the step takes longer.
+
+    Many Playwright calls wait forever, and only the thread that waits may use Playwright. So a timer ends the driver
+    process: the waiting call then fails, and the browser closes because its driver is gone.
+    """
+    driver = _driver(target)
+    timed_out = threading.Event()
+
+    def stop() -> None:
+        timed_out.set()
+        _stopped.add(driver)
+        logger.warning("%s took longer than %g s; stopping the browser", step, seconds)
+        try:
+            if sys.platform == "win32":  # Chromium could live on for a moment and keep the profile
+                command = ["taskkill", "/T", "/F", "/PID", str(driver.pid)]
+                subprocess.run(command, timeout=10, **window.hidden())
+        finally:
+            with suppress(ProcessLookupError):
+                driver.kill()
+
+    timer = threading.Timer(seconds, stop)
+    timer.daemon = True
+    timer.start()
+    try:
+        yield
+    except Exception as e:
+        if not timed_out.is_set():
+            raise
+        raise TimedOut(f"{step} took longer than {seconds:g} s") from e
+    finally:
+        timer.cancel()
+    if timed_out.is_set():  # it ended in the same moment, but its browser is gone
+        raise TimedOut(f"{step} took longer than {seconds:g} s")
+
+
+@contextmanager
+def _logged(step: str) -> Iterator[None]:
+    """A step that never ends is then the last line in the log."""
+    logger.info("%s...", step)
+    start = time.monotonic()
+    yield
+    logger.info("%s: done in %.1f s", step, time.monotonic() - start)
 
 
 def install_browser() -> None:
@@ -120,17 +184,25 @@ def open_browser(headless: bool = True) -> Iterator[BrowserContext]:
     """Open the saved profile, hidden unless the user must sign in. Must be closed in the thread that opened it."""
     config.ensure_home()
     with sync_playwright() as playwright:
-        context = playwright.chromium.launch_persistent_context(
-            config.HOME / "browser",
-            channel="chromium",
-            headless=headless,
-            locale="en-US",
-            **({} if headless else {"no_viewport": True}),
-        )
+        with _logged("Starting the browser"), time_limit(playwright, START_LIMIT, "Starting the browser"):
+            context = playwright.chromium.launch_persistent_context(
+                config.HOME / "browser",
+                channel="chromium",
+                headless=headless,
+                locale="en-US",
+                **({} if headless else {"no_viewport": True}),
+            )
         try:
             yield context
         finally:
-            context.close()
+            try:
+                with _logged("Closing the browser"), time_limit(context, CLOSE_LIMIT, "Closing the browser"):
+                    context.close()
+            except Exception as e:  # what was read is still good
+                # A driver that is gone gives a plain Exception until Playwright has noticed its end (seen on Windows).
+                if not isinstance(e, Error) and _driver(context) not in _stopped:
+                    raise
+                logger.info("The browser did not close normally: %s", e)
 
 
 def is_signed_in(context: BrowserContext) -> bool:
@@ -175,14 +247,21 @@ def search_url(query: str) -> str:
 def search_posts(page: Page, query: str, max_pages: int) -> tuple[str, list[tuple[str, str]], list[str]]:
     """Return the visible text of the newest results, (text, URN) of posts that name one, and the permalink slugs."""
     responses: list[Response] = []
+    ended: set[Request] = set()
 
     def remember(response: Response) -> None:
         responses.append(response)
 
+    def remember_end(request: Request) -> None:
+        ended.add(request)
+
     page.on("response", remember)
+    page.on("requestfinished", remember_end)
+    page.on("requestfailed", remember_end)
     try:
         try:
-            page.goto(search_url(query), wait_until="domcontentloaded", timeout=30_000)
+            with _logged("Opening the result page"):
+                page.goto(search_url(query), wait_until="domcontentloaded", timeout=30_000)
         except Error:
             _check_status(responses)  # an empty 429 page is a navigation error
             raise
@@ -192,12 +271,17 @@ def search_posts(page: Page, query: str, max_pages: int) -> tuple[str, list[tupl
         except Error:
             logger.info("The result page stayed almost empty")
         _check(page, responses)
-        clicks = _load_more(page, responses, max_pages * CLICKS_PER_PAGE)
-        text = page.evaluate("document.querySelector('main')?.innerText || ''")
-        urns = [(post, urn) for post, urn in page.evaluate(_POST_URNS)]
-        slugs = _permalinks(page, responses)
+        with _logged("Loading more results"):
+            clicks = _load_more(page, responses, max_pages * CLICKS_PER_PAGE)
+        with _logged("Reading the results"):
+            text = page.evaluate("document.querySelector('main')?.innerText || ''")
+            urns = [(post, urn) for post, urn in page.evaluate(_POST_URNS)]
+        with _logged("Reading the permalinks"):
+            slugs = _permalinks(page, responses, ended)
     finally:
         page.remove_listener("response", remember)
+        page.remove_listener("requestfinished", remember_end)
+        page.remove_listener("requestfailed", remember_end)
     logger.info("LinkedIn page read: %d clicks of at most %d", clicks, max_pages * CLICKS_PER_PAGE)
     return _strip_footer(text), urns, slugs
 
@@ -216,7 +300,11 @@ def _check(page: Page, responses: list[Response]) -> None:
 
 def _load_more(page: Page, responses: list[Response], limit: int) -> int:
     button = page.locator("main button").filter(has_text=_LOAD_MORE).first
+    deadline = time.monotonic() + LOAD_MORE_LIMIT
     for click in range(limit):
+        if time.monotonic() > deadline:
+            logger.info("Loading more took too long; keeping the results so far")
+            return click
         page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
         page.wait_for_timeout(500)
         if not button.count() or not button.is_visible():
@@ -231,13 +319,22 @@ def _load_more(page: Page, responses: list[Response], limit: int) -> int:
     return limit
 
 
-def _permalinks(page: Page, responses: list[Response]) -> list[str]:
+def _may_have_permalinks(response: Response) -> bool:
+    content_type = response.headers.get("content-type", "")
+    is_pagination = content_type.startswith("application/octet-stream") and _PAGINATION_PATH in response.url
+    return _is_linkedin(response.url) and (content_type.startswith(_READABLE) or is_pagination)
+
+
+def _permalinks(page: Page, responses: list[Response], ended: set[Request]) -> list[str]:
+    """`body()` waits without a limit until the request ends, which a stream may never do. So it is asked only then."""
     sources = [page.content()]
-    for response in responses:
-        content_type = response.headers.get("content-type", "")
-        readable = content_type.startswith(_READABLE)
-        is_pagination = content_type.startswith("application/octet-stream") and _PAGINATION_PATH in response.url
-        if not _is_linkedin(response.url) or not (readable or is_pagination):
+    wanted = [response for response in responses if _may_have_permalinks(response)]
+    deadline = time.monotonic() + BODY_WAIT
+    while any(response.request not in ended for response in wanted) and time.monotonic() < deadline:
+        page.wait_for_timeout(250)
+    for response in wanted:
+        if response.request not in ended:
+            logger.info("Skipping a response that is still open: %s", urlsplit(response.url).path)
             continue
         try:
             sources.append(response.body().decode("utf-8", "replace"))
