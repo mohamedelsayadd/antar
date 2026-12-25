@@ -7,10 +7,10 @@
 </h1>
 
 <p align="center">
-  <a href="https://pypi.org/project/antar-agent/"><img src="https://img.shields.io/pypi/v/antar-agent?color=0f766e" alt="PyPI"></a>
+  <a href="https://pypi.org/project/antar-agent/"><img src="https://img.shields.io/pypi/v/antar-agent?color=1b3a6b" alt="PyPI"></a>
   <a href="https://github.com/mohamedelsayadd/antar/actions/workflows/ci.yml"><img src="https://github.com/mohamedelsayadd/antar/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <img src="https://img.shields.io/pypi/pyversions/antar-agent?color=1e3a5f" alt="Python">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-d4a017" alt="MIT"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-e0a526" alt="MIT"></a>
 </p>
 
 A self-hosted job-hunting agent for your own computer, with a local web page in English and Arabic. Every hour it searches recent LinkedIn posts for jobs that fit you, and applies by email with your CV. Everything runs on your own computer.

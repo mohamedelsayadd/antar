@@ -1,6 +1,6 @@
 [project]
 name = "antar-agent"
-version = "0.3.0"
+version = "0.3.1"
 description = "Self-hosted agent that finds LinkedIn hiring posts and applies by email"
 readme = "README.md"
 requires-python = ">=3.12"
