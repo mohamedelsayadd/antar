@@ -54,6 +54,16 @@ def login(service: str) -> None:
             wizard.login_llm(config.load(), service, choose_model=True)
 
 
+def tick() -> None:
+    try:
+        with config.lock("tick"):  # before the imports: an update may be replacing them
+            from antar import schedule
+
+            schedule.tick(config.load())
+    except config.Busy:
+        logger.info("Another scheduled job or an update is running")
+
+
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     config.setup_logging(uuid.uuid4().hex[:8])
@@ -78,9 +88,7 @@ def main(argv: list[str] | None = None) -> int:
                 schedule.turn_on() if args.state == "on" else schedule.turn_off()
                 print(f"The schedule is {args.state}.")
             case "tick":
-                from antar import schedule
-
-                schedule.tick(config.load())
+                tick()
             case "login":
                 login(args.service)
     except UserError as e:

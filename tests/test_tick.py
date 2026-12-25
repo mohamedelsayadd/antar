@@ -149,3 +149,27 @@ def test_an_idle_tick_does_not_load_the_agent():
     code = "import antar.__main__, antar.schedule, sys; print([m for m in sys.modules if m.startswith('langchain')])"
     result = subprocess.run([sys.executable, "-c", code], env=os.environ, capture_output=True, text=True, check=True)
     assert result.stdout.strip() == "[]"
+
+
+def test_a_tick_during_an_update_or_another_tick_loads_nothing_and_ends(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, "HOME", tmp_path / ".antar")
+    code = (
+        "import sys; from antar import __main__ as cli; code = cli.main(['tick']);"
+        "print(code, 'antar.schedule' in sys.modules)"
+    )
+    env = {**os.environ, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+
+    def run() -> str:
+        return subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True).stdout.strip()
+
+    with config.lock("tick"):
+        assert run() == "0 False"
+    assert run() == "0 True"  # not ready, but the schedule was asked
+
+
+def test_locks_are_independent(home):
+    with config.lock("server"), config.lock("tick"), config.lock():
+        with pytest.raises(config.Busy), config.lock("server"):
+            pass
+    with config.lock("server"):
+        pass

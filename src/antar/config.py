@@ -207,10 +207,13 @@ def setup_logging(run_id: str) -> None:
 
 
 @contextmanager
-def lock() -> Iterator[None]:
-    """One Antar process at a time. SQLite releases the lock even after a crash."""
+def lock(name: str = "lock") -> Iterator[None]:
+    """One Antar process at a time. SQLite releases the lock even after a crash.
+
+    "lock" protects the data, "server" is held by the UI server and "tick" by a scheduled job while they live.
+    """
     ensure_home()
-    conn = sqlite3.connect(HOME / "lock.db", timeout=0, isolation_level=None)
+    conn = sqlite3.connect(HOME / f"{name}.db", timeout=0, isolation_level=None)
     try:
         try:
             conn.execute("BEGIN EXCLUSIVE")
