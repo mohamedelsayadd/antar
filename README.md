@@ -64,9 +64,9 @@ Everything can be changed later under Settings on the page, or with `antar setup
 
 ## Approving applications
 
-By default Antar **asks before applying**. Each email it writes waits on the dashboard, where you can edit, approve or reject it. Edited text passes the same checks. Emails you do not decide within 3 days expire, and approved emails over the daily limit leave the next day. The daily report says how many are waiting.
+By default Antar **asks before applying**. Each email it writes waits under **Waiting for approval**, where you can edit, approve or reject it. Edited text passes the same checks. Emails you do not decide within 3 days expire, and approved emails over the daily limit leave the next day. The daily report says how many are waiting.
 
-The dashboard also shows the emails that were sent, and the posts you must apply to yourself. The hourly search runs whether or not the page is open. The line at the top shows the last and the next search, and **Run now** searches at once, also outside the active hours. All limits still apply.
+**Applied** shows the emails that were sent, and **Apply yourself** the posts that need a form or a click of your own. **Home** shows how many of each there were per day, over 7 or 30 days. The hourly search runs whether or not the page is open. Home also shows the last and the next search, and **Run now** searches at once, also outside the active hours. All limits still apply.
 
 You can switch to **automatic applying** in Settings. Emails that already wait still need your approval. If you upgrade from v0.1, applying stays automatic until you change it.
 

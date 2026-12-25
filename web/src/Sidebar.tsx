@@ -45,8 +45,10 @@ export function Layout({ nav, width = "medium", children }: LayoutProps) {
       <aside
         id="sidebar"
         onClick={(event) => (event.target as Element).closest("a") && setIsOpen(false)}
-        className={`fixed inset-y-0 start-0 z-40 flex w-72 flex-col gap-6 overflow-y-auto border-e border-line bg-surface p-3 pt-4 md:w-66 max-md:transition-all max-md:duration-200 ${
-          isOpen ? "max-md:shadow-float" : "max-md:invisible max-md:-translate-x-full max-md:rtl:translate-x-full"
+        className={`fixed inset-y-0 start-0 z-40 flex w-72 flex-col gap-6 overflow-y-auto border-e border-line bg-surface p-3 pt-4 md:w-66 max-md:duration-200 ${
+          isOpen
+            ? "max-md:shadow-float max-md:transition-transform" // visible at once, or it could not take the focus
+            : "max-md:invisible max-md:-translate-x-full max-md:transition-all max-md:rtl:translate-x-full"
         }`}
       >
         <div className="flex items-center justify-between">
