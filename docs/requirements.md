@@ -97,10 +97,18 @@ Out of scope (MVP):
 - **Security**: loopback only, Host and Origin checks, a random token per launch in an HttpOnly cookie, and no secret is ever returned.
 - **Packaging**: the page (`web/`, React and Vite) is built in CI into `src/antar/ui_static/` and shipped in the wheel. Users need no Node.
 
+## v0.4: a CV for each job
+- **`tailor_cv`** (off by default; Settings and Full Setup): each application email carries a new PDF made only from the user's CV text and profile. This supersedes "no CV tailoring" in FR-12. When it is off, `cv.pdf` is attached unchanged.
+- **Allowed:** the posted title as headline, the summary, the order of skills, projects and bullets, and their wording. **Forbidden:** any new fact. The prompt alone enforces this; the maintainer declined a check in code.
+- **Private fields:** code builds the contact block. Address, nationality and date of birth appear only if the post asks; salaries never.
+- **Format:** one plain template printed with Chromium, in the language of the CV (Arabic from right to left), at most 2 pages, with one retry to shorten it.
+- **Reliability:** any failure sends the original CV. After 10 minutes of tailoring in one run, later emails get the original.
+- **Ask mode** shows the CV and can send the original instead. **Apply yourself** writes a CV on click and keeps it. **Applied** offers the file that was sent.
+
 ## Decided (former open questions)
 - LinkedIn code: vendor only login + `search_posts` from upstream.
 - Store: SQLite. License: MIT + upstream NOTICE.
-- Queries: auto-generated, editable, max 5. CV: original only, tailoring post-MVP.
+- Queries: auto-generated, editable, max 5. CV: original only in the MVP, tailoring since v0.4.
 
 ## Open Questions
 - None blocking. PyPI name `antar-agent` to reserve at release.

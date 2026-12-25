@@ -45,13 +45,15 @@ On Linux, macOS and Windows, with an empty `~/.antar`, once in English and once 
 2. Go through the setup with real accounts: CV, ChatGPT (and once Claude), Gmail with a test email, LinkedIn. The LinkedIn window opens and the page says that it waits.
 3. In Arabic, the whole page reads from right to left and has no English sentences.
 4. Repeat check 5 with asking turned on: `antar run` sends nothing. The email appears under "Waiting for approval". Add an invented number: it is refused. Correct it and approve: it arrives, and appears under "Applied".
-5. Press Ctrl+C. The page says that Antar is not running, and the next hourly run still happens.
+5. Turn on "Tailor my CV to each job" and repeat step 4. "View CV" opens the PDF in Chrome, Firefox and Safari. Send one tailored and one original CV, and compare the attachments with the downloads under "Applied". Click "Download CV for this job" on an "Apply yourself" post, twice: the second time is immediate.
+6. Press Ctrl+C. The page says that Antar is not running, and the next hourly run still happens.
 
 **If ChatGPT rejects the request** (HTTP 400 in the log), LangChain does not fit the endpoint. The fallback is a small custom chat model over httpx that converts messages and tools and parses the stream.
 
 ## Before a public release
 
 - [ ] **Decisions:** save 20 real posts with personal data removed, write down the decision you expect for each, and compare with what Antar decides.
+- [ ] **Tailored CVs:** for 3 real posts, compare the tailored CV with the original line by line. Nothing is added, and nothing is missing.
 - [ ] **Sleep:** sleep the laptop across two full hours. Exactly one run happens after waking.
 - [ ] **Late report:** switch off over the report time. The report arrives after the next start.
 - [ ] **Revoked access:** disconnect Antar in ChatGPT's settings. One email says to run `antar setup llm`, and it is not repeated.
