@@ -16,10 +16,13 @@ export function Button({ look = "primary", ...props }: ButtonHTMLAttributes<HTML
   return <button type="button" className={`${BUTTON} ${LOOKS[look]}`} {...props} />;
 }
 
-/** Opens a web address in a new tab. */
-export function ButtonLink({ look = "primary", href, children }: { look?: Look; href: string; children: ReactNode }) {
+type LinkProps = { look?: Look; href: string; download?: boolean; children: ReactNode };
+
+/** Opens an address in a new tab, or downloads it. */
+export function ButtonLink({ look = "primary", href, download, children }: LinkProps) {
+  const target = download ? { download: "" } : { target: "_blank", rel: "noopener noreferrer" };
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className={`inline-block ${BUTTON} ${LOOKS[look]}`}>
+    <a href={href} {...target} className={`inline-block ${BUTTON} ${LOOKS[look]}`}>
       {children}
     </a>
   );

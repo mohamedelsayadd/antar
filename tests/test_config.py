@@ -13,7 +13,7 @@ def test_defaults_match_the_requirements():
     cfg = config.Config()
     assert (cfg.max_queries, cfg.max_pages, cfg.max_emails_per_day) == (5, 2, 15)
     assert (cfg.active_hours, cfg.jitter_minutes, cfg.cooldown_hours, cfg.report_time) == ([8, 23], 10, 24, "23:30")
-    assert cfg.llm_provider == "chatgpt"
+    assert cfg.llm_provider == "chatgpt" and cfg.tailor_cv is False
 
 
 def test_round_trip_and_complete_config_has_no_problems(cfg):

@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { expect, test } from "vitest";
-import { fakeApi, open, POST, refuse, STATE } from "./testing";
+import { expect, test, vi } from "vitest";
+import { CONFIG, fakeApi, open, POST, refuse, STATE } from "./testing";
 
 const LIST = "GET /posts?list=waiting&page=1";
 const APPROVE = "POST /posts/k1/approve";
@@ -95,4 +95,87 @@ test("a page without a session says what to do", async () => {
   fakeApi({ "GET /state": refuse(401, { code: "no_session", value: "" }) });
   open();
   expect((await screen.findByRole("alert")).textContent).toContain("antar ui");
+});
+
+const CV = "/api/posts/k1/cv";
+const tailoring = { ...STATE, config: { ...CONFIG, tailor_cv: true } };
+
+test.each([false, true])("view the tailored CV and choose what is sent, original: %s", async (original) => {
+  const calls = fakeApi({
+    "GET /state": tailoring,
+    [LIST]: { items: [{ ...POST, cv: "tailored" }], total: 1 },
+    [APPROVE]: { result: "applied", reason: "" },
+  });
+  open();
+  const view = await screen.findByRole("link", { name: "View CV" });
+  expect([view.getAttribute("href"), view.getAttribute("target")]).toEqual([CV, "_blank"]);
+  if (original) await userEvent.click(screen.getByLabelText("Send my original CV instead"));
+  await approve();
+  await screen.findByText("Sent.");
+  expect(calls.find((c) => c.request === APPROVE)?.body).toMatchObject({ original_cv: original });
+});
+
+test("a failed tailoring is said and leaves nothing to choose", async () => {
+  fakeApi({ "GET /state": tailoring, [LIST]: { items: [{ ...POST, cv: "fallback" }], total: 1 } });
+  open();
+  expect(await screen.findByText(/your original CV will be attached/)).toBeTruthy();
+  expect(screen.queryByLabelText("Send my original CV instead")).toBeNull();
+});
+
+test("the CV for a job is written on the first click, then only downloaded", async () => {
+  const downloads: string[] = [];
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    downloads.push(this.getAttribute("href")!);
+  });
+  const task = { name: "cv-k1", state: "running", link: "", result: {}, error: null };
+  let polls = 0;
+  const calls = fakeApi({
+    ...waiting,
+    "GET /state": tailoring,
+    "GET /posts?list=link&page=1": { items: [POST, { ...POST, key: "k2", cv: "tailored" }], total: 2 },
+    "GET /task": () => (polls++ === 0 ? null : { ...task, state: "done" }),
+    "POST /posts/k1/cv": task,
+  });
+  open();
+  await userEvent.click(await screen.findByRole("tab", { name: "Apply yourself" }));
+  const ready = await screen.findByRole("link", { name: "Download CV for this job" }); // k2 is there already
+  expect(ready.getAttribute("href")).toBe("/api/posts/k2/cv");
+  await userEvent.click(screen.getByRole("button", { name: "Download CV for this job" }));
+  expect(await screen.findByText(/Antar is writing your CV/)).toBeTruthy();
+  await waitFor(() => expect(downloads).toEqual([CV]), { timeout: 3000 });
+  expect(screen.getAllByRole("link", { name: "Download CV for this job" })).toHaveLength(2);
+  expect(calls.filter((c) => c.request === "POST /posts/k1/cv")).toHaveLength(1);
+  click.mockRestore();
+});
+
+test("a CV that could not be written says what to do", async () => {
+  fakeApi({
+    ...waiting,
+    "GET /state": tailoring,
+    "GET /posts?list=link&page=1": { items: [POST], total: 1 },
+    "GET /task": null,
+    "POST /posts/k1/cv": { name: "cv-k1", state: "failed", link: "", result: {}, error: { code: "tailor_failed", value: "" } },
+  });
+  open();
+  await userEvent.click(await screen.findByRole("tab", { name: "Apply yourself" }));
+  await userEvent.click(await screen.findByRole("button", { name: "Download CV for this job" }));
+  expect(await screen.findByText(/apply with your original CV/)).toBeTruthy();
+});
+
+test("the CV that was sent can be downloaded, and without tailoring nothing is shown", async () => {
+  const sent = { ...POST, sent_at: "2026-12-24T10:00:00+00:00", cv: "fallback" };
+  fakeApi({
+    ...waiting,
+    "GET /posts?list=applied&page=1": { items: [sent, { ...sent, key: "k2", cv: "" }], total: 2 },
+    "GET /posts?list=link&page=1": { items: [POST], total: 1 },
+  });
+  open();
+  await screen.findByLabelText("Email");
+  expect(screen.queryByText("View CV")).toBeNull();
+  await userEvent.click(screen.getByRole("tab", { name: "Applied" }));
+  expect((await screen.findByRole("link", { name: "Download the CV that was sent" })).getAttribute("href")).toBe(CV);
+  expect(screen.getByText("This is your original CV.")).toBeTruthy();
+  await userEvent.click(screen.getByRole("tab", { name: "Apply yourself" }));
+  await screen.findByText("Show the job post");
+  expect(screen.queryByText("Download CV for this job")).toBeNull();
 });

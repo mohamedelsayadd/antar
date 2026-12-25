@@ -28,13 +28,17 @@ beforeEach(() => {
 test("the dashboard has no English text", async () => {
   const item = { ...POST, sent_at: "2026-12-24T10:00:00+00:00" };
   fakeApi({
-    "GET /state": { ...STATE, llm: "expired", linkedin: "expired", schedule: false },
-    "GET /posts?list=waiting&page=1": { items: [item, { ...item, key: "k2", approval: "approved" }], total: 50 },
-    "GET /posts?list=applied&page=1": { items: [item], total: 1 },
+    "GET /state": { ...STATE, config: { ...CONFIG, tailor_cv: true }, llm: "expired", linkedin: "expired", schedule: false },
+    "GET /task": { name: "cv-k1", state: "running", link: "", result: {}, error: null },
+    "GET /posts?list=waiting&page=1": {
+      items: [{ ...item, cv: "tailored" }, { ...item, key: "k2", approval: "approved" }, { ...item, key: "k3", cv: "fallback" }],
+      total: 50,
+    },
+    "GET /posts?list=applied&page=1": { items: [{ ...item, cv: "tailored" }], total: 1 },
     "GET /posts?list=link&page=1": { items: [{ ...item, apply_url: "https://lnkd.in/x" }], total: 1 },
   });
   open("ar");
-  await screen.findByRole("button", { name: ar["action.approve"] });
+  await screen.findAllByRole("button", { name: ar["action.approve"] });
   expect(untranslated()).toEqual([]);
   for (const tab of ["tab.applied", "tab.link"] as const) {
     await userEvent.click(screen.getByRole("tab", { name: ar[tab] }));

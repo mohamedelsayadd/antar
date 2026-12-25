@@ -7,6 +7,7 @@ import random
 import sqlite3
 import threading
 import time
+from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Literal
@@ -14,10 +15,11 @@ from typing import Literal
 from langchain_core.tools import BaseTool, StructuredTool
 from pydantic import BaseModel
 
-from antar import config, db, guard, linkedin, mail, posts
+from antar import config, db, guard, linkedin, mail, posts, tailor
 from antar.config import Config
 
 MAX_CV_CHARS = 12_000
+MAX_TAILOR_SECONDS = 600  # in one run; later emails get the original CV
 SEARCH_HELP = (
     "Search LinkedIn posts from the last 24 hours. `queries` are numbers from the QUERIES list; pass all of them in "
     "one call. Returns the candidate's profile and only new posts, or says there are none."
@@ -57,10 +59,11 @@ def can_search(conn: sqlite3.Connection) -> bool:
 
 def deliver(conn: sqlite3.Connection, cfg: Config, key: str, to: str, subject: str, body: str) -> str:
     """Send one application and return the post's new status."""
-    message = mail.application(cfg, to, subject, body)
+    cv, kind = tailor.attachment(cfg, db.get_post(conn, key))
+    message = mail.application(cfg, to, subject, body, cv)
     try:
         # Written before sending: a crash can lose an email, but never send it twice.
-        db.update_post(conn, key, status="sending", recipient=to, sent_at=db.iso(datetime.now(UTC)))
+        db.update_post(conn, key, status="sending", recipient=to, sent_at=db.iso(datetime.now(UTC)), cv=kind)
     except sqlite3.IntegrityError:
         db.update_post(conn, key, status="skipped", reason="already applied")
         return "skipped"
@@ -105,6 +108,8 @@ class Toolbox:
         self.browser_closed = False
         self.batch: list[str] = []
         self.warnings: list[str] = []
+        self.cvs: Counter[str] = Counter()  # tailored CVs and fallbacks
+        self._tailor_seconds = 0.0
         self._rewrites: set[str] = set()
         self._lock = threading.Lock()  # the model may call tools in parallel
 
@@ -298,6 +303,24 @@ class Toolbox:
         saved = f"Saved {len(decisions) - len(refused)}."
         return f"{saved} Refused, unknown or already decided: {refused}" if refused else saved
 
+    def _tailor(self, key: str, role: str, post: str) -> str:
+        """Write the CV for this post. Whatever goes wrong, the application continues with the original."""
+        if not self.cfg.tailor_cv:
+            return ""
+        start = time.monotonic()
+        try:
+            if self._tailor_seconds > MAX_TAILOR_SECONDS:
+                raise tailor.TailorError("Tailoring took too long in this run")
+            tailor.create(self.cfg, key, role, post)
+            kind = "tailored"
+        except Exception as e:
+            reason = str(e) if isinstance(e, tailor.TailorError) else type(e).__name__  # others may quote the CV
+            logger.warning("Post %s gets the original CV: %s", key, reason)
+            kind = "fallback"
+        self._tailor_seconds += time.monotonic() - start
+        self.cvs[kind] += 1
+        return kind
+
     def send_email(
         self,
         post_id: str,
@@ -327,7 +350,8 @@ class Toolbox:
                     return "Refused twice. The user will apply to this post themselves."
                 self._rewrites.add(post_id)
                 return "Not sent. Fix these problems and retry once: " + "; ".join(found)
-            db.update_post(conn, post_id, to_email=to, subject=subject, email_body=body)
+            cv = self._tailor(post_id, role, row["body"])
+            db.update_post(conn, post_id, to_email=to, subject=subject, email_body=body, cv=cv)
             if self.cfg.ask_before_applying:
                 db.update_post(conn, post_id, status="pending", approval="waiting", reason=reason[:200])
                 logger.info("Email for post %s waits for approval", post_id)

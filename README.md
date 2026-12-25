@@ -59,6 +59,15 @@ You can switch to **automatic applying** in Settings. Emails that already wait s
 
 **Notes to Antar** (in Settings) are free text such as "skip jobs that need relocation". The AI follows them as best it can; they never override the limits.
 
+## A CV for each job
+
+Off by default. Turn on **Tailor my CV to each job** in Settings, and the AI rewrites your CV for each job: the headline, the summary, the order of skills and projects, and the wording of bullets. Antar prints it as a plain PDF of at most 2 pages, in the language of your CV. The design of your own CV is not kept.
+
+- **Emails** carry the tailored CV. While an email waits for approval you can read its CV, or send your original instead. "Applied" keeps the file that was sent.
+- **Apply yourself** has a button that writes a CV for that job when you click it.
+- If anything goes wrong, the email is sent with your original CV. The daily report counts both.
+
+The AI is told to use only what your CV and profile say, but **no code checks that**. Read the CVs, above all before you combine this with automatic applying. It costs one or two more AI requests per CV. For an Arabic CV, Linux needs an Arabic font such as Noto Sans Arabic.
 
 ## Commands
 
@@ -78,6 +87,7 @@ You can switch to **automatic applying** in Settings. Emails that already wait s
 | Key | Default | Meaning |
 |---|---|---|
 | `ask_before_applying` | `true` for new installs | `false` sends without asking you |
+| `tailor_cv` | `false` | `true` writes a CV for each job |
 | `notes` | empty | Guidance for the AI, at most 2,000 characters |
 | `queries` | 3 generated | LinkedIn searches. Nothing else is ever searched |
 | `max_queries` | 5 | Most queries allowed |
@@ -104,7 +114,8 @@ Raising `max_queries`, `max_pages` or the number of runs raises the risk for you
 - The web page is reachable only from your own computer, and only with the link that `antar ui` opens. It never shows saved passwords or keys.
 - **Setup** sends your whole CV text to the AI provider, to fill your profile.
 - **Runs** send the posts, your profile, your notes and your CV text. Address, nationality, date of birth and expected salary are left out, and added only for a post that asks for them. Your current salary is never put in these requests or in an email.
-- **Your CV file is attached as it is.** Anything printed in it reaches every employer.
+- **Your CV file is attached as it is**, unless `tailor_cv` is on. Anything printed in it reaches every employer.
+- **Tailored CVs** are stored in `~/.antar/cvs/`. They show your name, email, phone, city and links. Address, nationality and date of birth are added only if the post asks for them, and salaries never.
 
 ## AI usage
 

@@ -89,6 +89,7 @@ class Config:
     llm_model: str = ""
     accepted_risks: bool = False
     ask_before_applying: bool = False  # new installs ask, see load(); configs from before this key stay automatic
+    tailor_cv: bool = False  # attach a CV written for each job instead of cv.pdf
     notes: str = ""  # guidance for the agent, never a hard limit
 
 
@@ -183,6 +184,7 @@ def write_private(name: str, content: str | bytes) -> None:
     """Replace a file atomically, readable by its owner only."""
     ensure_home()
     temp = HOME / f"{name}.tmp"
+    temp.parent.mkdir(mode=0o700, exist_ok=True)
     temp.unlink(missing_ok=True)
     data = content.encode() if isinstance(content, str) else content
     with os.fdopen(os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:

@@ -1,10 +1,13 @@
+import logging
+import os
 import smtplib
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from test_db import post
 
-from antar import db, tools
+from antar import config, db, job, tailor, tools
 
 BODY = "Hello, I am an AI Engineer at Nile Labs and I built RAG services with FastAPI."
 
@@ -136,3 +139,85 @@ def test_an_apply_url_must_be_in_the_post(box):
 
 def test_no_search_tool_without_a_search(box):
     assert [t.name for t in box.tools()] == ["record_decisions", "send_email"]
+
+
+# The CV
+
+
+ORIGINAL = b"%PDF-1.4 original cv"
+
+
+def attached(box):
+    return [part.get_content() for message in box.smtp.sent for part in message.iter_attachments()]
+
+
+def test_without_tailoring_the_original_is_sent_and_nothing_is_stored(box, home, monkeypatch):
+    monkeypatch.setattr(tailor, "create", lambda *args: pytest.fail("the setting is off"))
+    assert send(box) == "Sent."
+    assert attached(box) == [ORIGINAL] and row("p0")["cv"] == "" and not (home / "cvs").exists()
+
+
+def test_the_tailored_cv_is_sent(box, tailoring):
+    assert send(box, role="Backend Developer") == "Sent."
+    assert attached(box) == [b"tailored for p0"] and row("p0")["cv"] == "tailored"
+    assert tailoring.created == [("p0", "Backend Developer")] and box.cvs == {"tailored": 1}
+
+
+def test_nothing_is_tailored_for_refused_or_skipped_emails(box, tailoring):
+    send(box, body="I have 9 years of experience")
+    send(box, to="boss@evil.com")
+    send(box, "same")
+    assert len(tailoring.created) == 1
+    assert "Skipped" in send(box, "p0")
+    assert len(tailoring.created) == 1
+
+
+@pytest.mark.parametrize("failure", [tailor.TailorError("The CV is longer than 2 pages"), RuntimeError("quotes: Sara")])
+def test_any_failure_sends_the_original_and_logs_no_cv_text(box, tailoring, failure, caplog):
+    caplog.set_level(logging.INFO)
+    tailoring.failure = failure
+    assert send(box) == "Sent."
+    assert attached(box) == [ORIGINAL] and row("p0")["cv"] == "fallback" and box.cvs == {"fallback": 1}
+    assert tailor.path("p0").read_bytes() == ORIGINAL
+    assert "Post p0 gets the original CV" in caplog.text and "Sara" not in caplog.text
+
+
+def test_no_cv_is_tailored_after_the_time_limit(box, tailoring, monkeypatch):
+    monkeypatch.setattr(tools, "MAX_TAILOR_SECONDS", -1)
+    assert send(box) == "Sent."
+    assert attached(box) == [ORIGINAL] and tailoring.created == []
+
+
+def test_a_queued_email_keeps_its_cv(box, cfg, tailoring):
+    cfg.max_emails_per_day = 0
+    assert "daily limit" in send(box)
+    cfg.max_emails_per_day = 5
+    with db.connect() as conn:
+        job._send_pending(conn, cfg)
+    assert attached(box) == [b"tailored for p0"] and len(tailoring.created) == 1
+
+
+@pytest.mark.parametrize("change,kind", [("missing", "fallback"), ("new CV", "fallback"), ("off", "")])
+def test_a_queued_cv_that_cannot_be_used_is_replaced_by_the_original(box, cfg, tailoring, home, change, kind):
+    cfg.max_emails_per_day = 0
+    send(box)
+    cfg.max_emails_per_day = 5
+    if change == "missing":
+        tailor.path("p0").unlink()
+    elif change == "new CV":
+        later = time.time() + 10
+        os.utime(home / "cv.pdf", (later, later))
+    else:
+        cfg.tailor_cv = False
+    with db.connect() as conn:
+        job._send_pending(conn, cfg)
+    assert attached(box) == [ORIGINAL] and (row("p0")["status"], row("p0")["cv"]) == ("applied", kind)
+
+
+def test_a_full_disk_does_not_stop_the_email(box, tailoring, monkeypatch):
+    def full(name, content):
+        raise OSError("No space left")
+
+    tailoring.failure = tailor.TailorError("x")
+    monkeypatch.setattr(config, "write_private", full)
+    assert send(box) == "Sent." and attached(box) == [ORIGINAL]
