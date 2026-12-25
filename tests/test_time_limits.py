@@ -74,6 +74,24 @@ def test_a_step_that_hangs_is_stopped_and_the_profile_opens_again(address, hang)
         assert context.new_page().evaluate("1 + 1") == 2
 
 
+def lost_connection(self):
+    raise Exception("BrowserContext.close: Connection closed while reading from the driver")
+
+
+def test_closing_after_a_stop_may_fail_as_it_does_on_windows(monkeypatch):
+    monkeypatch.setattr(linkedin.BrowserContext, "close", lost_connection)
+    with linkedin.open_browser() as context:
+        page = context.new_page()
+        with pytest.raises(linkedin.TimedOut), linkedin.time_limit(page, 0.5, "Query"):
+            page.evaluate("new Promise(() => {})")
+
+
+def test_closing_without_a_stop_does_not_hide_an_unknown_error(monkeypatch):
+    monkeypatch.setattr(linkedin.BrowserContext, "close", lost_connection)
+    with pytest.raises(Exception, match="Connection closed"), linkedin.open_browser():
+        pass
+
+
 def test_an_error_in_time_is_not_changed_and_the_browser_lives():
     with linkedin.open_browser() as context:
         page = context.new_page()
