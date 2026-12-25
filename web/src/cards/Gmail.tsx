@@ -43,7 +43,7 @@ export function Gmail({ state, onState, onDone }: CardProps) {
           </li>
         ))}
       </ol>
-      <a href={LINK} target="_blank" rel="noopener noreferrer" className="block font-medium text-teal underline">
+      <a href={LINK} target="_blank" rel="noopener noreferrer" className="block font-medium text-brand underline">
         {t("gmail.link")}
       </a>
       <Notice>{t("gmail.two_step")}</Notice>

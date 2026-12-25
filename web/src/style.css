@@ -2,8 +2,8 @@
 
 @theme {
   --color-navy: #0c1a33;
-  --color-teal: #0f766e;
-  --color-gold: #d4a017;
+  --color-brand: #1b3a6b;
+  --color-gold: #e0a526;
   --font-sans: system-ui, "Segoe UI", "Noto Sans", "Noto Sans Arabic", Tahoma, sans-serif;
 }
 
@@ -15,6 +15,6 @@
     @apply cursor-pointer;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-teal;
+    @apply outline-2 outline-offset-2 outline-brand;
   }
 }

@@ -159,7 +159,7 @@ export function Check({
     <label className="flex items-start gap-3">
       <input
         type="checkbox"
-        className="mt-1 size-5 shrink-0 accent-teal"
+        className="mt-1 size-5 shrink-0 accent-brand"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
       />
@@ -186,13 +186,13 @@ export function Choice<T extends string>({
         <label
           key={option.value}
           className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 ${
-            option.value === value ? "border-teal bg-teal/5" : "border-slate-300"
+            option.value === value ? "border-brand bg-brand/5" : "border-slate-300"
           }`}
         >
           <input
             type="radio"
             name={label}
-            className="mt-1 size-4 shrink-0 accent-teal"
+            className="mt-1 size-4 shrink-0 accent-brand"
             checked={option.value === value}
             onChange={() => onChange(option.value)}
           />
