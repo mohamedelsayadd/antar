@@ -172,4 +172,5 @@ def test_locks_are_independent(home):
         with pytest.raises(config.Busy), config.lock("server"):
             pass
     with config.lock("server"):
-        pass
+        assert config.is_locked("server") and not config.is_locked("tick")
+    assert not config.is_locked("server")

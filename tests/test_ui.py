@@ -1,3 +1,4 @@
+import json
 import os
 import threading
 import time
@@ -9,7 +10,22 @@ from test_db import post
 from test_wizard import CV_TEXT, pdf
 
 from antar import __main__ as cli
-from antar import agent, approvals, chatgpt, claude, config, db, job, linkedin, prefill, schedule, steps, tailor, ui
+from antar import (
+    agent,
+    approvals,
+    chatgpt,
+    claude,
+    config,
+    db,
+    job,
+    linkedin,
+    prefill,
+    schedule,
+    steps,
+    tailor,
+    ui,
+    window,
+)
 
 PORT = 8765
 URL = f"http://127.0.0.1:{PORT}"
@@ -69,6 +85,20 @@ def test_the_link_sets_a_cookie_and_leaves_the_address_bar(app):
     assert "HttpOnly" in cookie and "SameSite=strict" in cookie
     assert client.get("/api/state").status_code == 200
     assert "default-src 'self'" in client.get("/").headers["content-security-policy"]
+
+
+def test_a_link_from_the_icon_works_once(app, client, monkeypatch):
+    def visit(code):
+        browser = TestClient(app, base_url=URL)
+        assert browser.get(f"/?code={code}").url == f"{URL}/"
+        return browser.get("/api/state").status_code
+
+    code = client.post("/api/link").json()["code"]
+    assert [visit(code), visit(code), visit("unknown")] == [200, 401, 401]
+    late = client.post("/api/link").json()["code"]
+    now = time.monotonic()
+    monkeypatch.setattr(ui.time, "monotonic", lambda: now + ui.CODE_SECONDS + 1)
+    assert visit(late) == 401
 
 
 @pytest.mark.parametrize(
@@ -415,6 +445,49 @@ def test_open_socket_is_local_and_falls_back():
     assert host == second.getsockname()[0] == "127.0.0.1" and second.getsockname()[1] != port
     first.close()
     second.close()
+
+
+def test_stop_waits_for_a_running_step(app, client):
+    stopped, finish = [], threading.Event()
+    app.state.session.stop = lambda: stopped.append(True)
+    app.state.session.start("run", lambda task: finish.wait(5) and {})
+    assert client.post("/api/stop").json()["code"] == "busy" and not stopped
+    finish.set()
+    finished(client)
+    assert client.post("/api/stop").status_code == 200 and stopped
+
+
+@pytest.fixture
+def served(home, tmp_path, monkeypatch):
+    """The arguments of each server that would run."""
+    monkeypatch.setattr(ui, "files", lambda name: tmp_path)
+    (tmp_path / "ui_static").mkdir()
+    (tmp_path / "ui_static" / "index.html").write_text("page")
+    servers = []
+
+    def run(self, sockets):
+        servers.append((sockets[0].getsockname()[1], json.loads((home / "server.json").read_text())))
+        sockets[0].close()
+
+    monkeypatch.setattr(ui.uvicorn.Server, "run", run)
+    return servers
+
+
+def test_the_background_server_opens_nothing_and_can_resume(served, opened, capsys):
+    assert cli.main(["ui", "--port", "0", "--background"]) == 0
+    assert cli.main(["ui", "--port", "0", "--background", "--resume"]) == 0
+    assert cli.main(["ui", "--port", "0", "--background"]) == 0
+    assert opened == [] and capsys.readouterr().out == ""
+    assert all(port == file["port"] for port, file in served)
+    assert served[0] == served[1] and served[2][1]["token"] != served[0][1]["token"]
+
+
+def test_a_second_ui_command_opens_the_running_one(served, monkeypatch, capsys):
+    shown = []
+    monkeypatch.setattr(window, "show", lambda: shown.append(True))
+    with config.lock("server"):
+        assert cli.main(["ui"]) == 0
+    assert shown and not served and "already running" in capsys.readouterr().out
 
 
 def test_command_opens_the_page_with_the_token(home, tmp_path, opened, monkeypatch, capsys):

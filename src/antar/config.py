@@ -207,13 +207,14 @@ def setup_logging(run_id: str) -> None:
 
 
 @contextmanager
-def lock(name: str = "lock") -> Iterator[None]:
+def lock(name: str = "lock", wait: float = 0) -> Iterator[None]:
     """One Antar process at a time. SQLite releases the lock even after a crash.
 
     "lock" protects the data, "server" is held by the UI server and "tick" by a scheduled job while they live.
+    `wait` is how many seconds to wait for a lock that is taken.
     """
     ensure_home()
-    conn = sqlite3.connect(HOME / f"{name}.db", timeout=0, isolation_level=None)
+    conn = sqlite3.connect(HOME / f"{name}.db", timeout=wait, isolation_level=None)
     try:
         try:
             conn.execute("BEGIN EXCLUSIVE")
@@ -222,3 +223,16 @@ def lock(name: str = "lock") -> Iterator[None]:
         yield
     finally:
         conn.close()
+
+
+def is_locked(name: str) -> bool:
+    """Reading is enough to see a lock, and unlike taking it, two processes can do it at once."""
+    ensure_home()
+    conn = sqlite3.connect(HOME / f"{name}.db", timeout=0, isolation_level=None)
+    try:
+        conn.execute("SELECT 1 FROM sqlite_master").fetchall()
+    except sqlite3.OperationalError:
+        return True
+    finally:
+        conn.close()
+    return False

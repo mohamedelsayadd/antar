@@ -20,6 +20,11 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument("step", nargs="?", choices=STEPS)
     page = commands.add_parser("ui", help="set up Antar and approve emails in your browser")
     page.add_argument("--port", type=int, default=8765, help="another free port is used if it is taken")
+    page.add_argument("--background", action="store_true", help=argparse.SUPPRESS)
+    page.add_argument("--resume", action="store_true", help=argparse.SUPPRESS)
+    window = commands.add_parser("open", help="open Antar in its own window, as its icon does")
+    window.add_argument("--no-browser", action="store_true", help="only start it and print its address")
+    commands.add_parser("stop", help="stop the page that runs in the background")
     commands.add_parser("run", help="search and apply once, now")
     commands.add_parser("status", help="show the last run and the health of each login")
     login = commands.add_parser("login", help="sign in again")
@@ -54,6 +59,29 @@ def login(service: str) -> None:
             wizard.login_llm(config.load(), service, choose_model=True)
 
 
+def show_ui(port: int, background: bool, resume: bool) -> None:
+    from antar import window
+
+    if not background and window.is_running():
+        print("Antar is already running. Opening it...")
+        window.show()
+        return
+    if not background:
+        print("Starting Antar...", flush=True)  # loading the agent takes a few seconds
+    from antar import ui
+
+    ui.serve(port, background, resume)
+
+
+def failed(command: str, message: str) -> int:
+    print(message, file=sys.stderr)
+    if command == "open":
+        from antar import window
+
+        window.tell(message)
+    return 1
+
+
 def tick() -> None:
     try:
         with config.lock("tick"):  # before the imports: an update may be replacing them
@@ -72,10 +100,17 @@ def main(argv: list[str] | None = None) -> int:
             case "setup":
                 setup(args.step)
             case "ui":
-                print("Starting Antar...", flush=True)  # loading the agent takes a few seconds
-                from antar import ui
+                show_ui(args.port, args.background, args.resume)
+            case "open":
+                from antar import window
 
-                ui.serve(args.port)
+                address = window.show(in_browser=not args.no_browser)
+                print(f"Antar is running at {address}")
+            case "stop":
+                from antar import window
+
+                window.stop()
+                print("Antar's page is closed. The schedule is not changed.")
             case "run":
                 run()
             case "status":
@@ -93,15 +128,13 @@ def main(argv: list[str] | None = None) -> int:
                 login(args.service)
     except UserError as e:
         logger.warning("antar %s stopped: %s", args.command, e)
-        print(e, file=sys.stderr)
-        return 1
+        return failed(args.command, str(e))
     except (KeyboardInterrupt, EOFError):
         print("\nStopped.", file=sys.stderr)
         return 130
     except Exception:
         logger.exception("Unexpected error in 'antar %s'", args.command)
-        print(f"Something went wrong. Details are in {config.HOME / 'antar.log'}", file=sys.stderr)
-        return 1
+        return failed(args.command, f"Something went wrong. Details are in {config.HOME / 'antar.log'}")
     return 0
 
 
