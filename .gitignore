@@ -10,3 +10,4 @@ dist/
 .browsers/
 web/node_modules/
 src/antar/ui_static/
+screenshots/

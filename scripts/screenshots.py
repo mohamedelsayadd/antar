@@ -7,6 +7,7 @@ Nothing here can act: the data is in a temporary folder, and the browser may onl
 """
 
 import json
+import os
 import random
 import sys
 import tempfile
@@ -24,7 +25,7 @@ from patchright.sync_api import Browser, Page, Route, sync_playwright
 from antar import config, db, schedule, ui, update
 
 ROOT = Path(__file__).parent.parent
-FOLDER = Path.home() / ".hermes/cache/scratch/antar_ui_shots"
+FOLDER = Path(os.environ.get("ANTAR_SHOTS", "screenshots")).resolve()
 TOKEN = "screenshots"
 TEXTS = {name: json.loads((ROOT / f"web/src/{name}.json").read_text(encoding="utf-8")) for name in ("en", "ar")}
 WIDTHS = {"desktop": (1440, 900), "mobile": (390, 844)}
