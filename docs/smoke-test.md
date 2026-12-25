@@ -9,7 +9,7 @@ Do not test near another scheduled LinkedIn search on the same account.
 ```sh
 npm --prefix web ci && npm --prefix web run build
 uv build
-uv tool install dist/antar_agent-0.3.0-py3-none-any.whl
+uv tool install dist/*.whl
 ```
 
 ## Checks
@@ -47,6 +47,20 @@ On Linux, macOS and Windows, with an empty `~/.antar`, once in English and once 
 4. Repeat check 5 with asking turned on: `antar run` sends nothing. The email appears under "Waiting for approval". Add an invented number: it is refused. Correct it and approve: it arrives, and appears under "Applied".
 5. Turn on "Tailor my CV to each job" and repeat step 4. "View CV" opens the PDF in Chrome, Firefox and Safari. Send one tailored and one original CV, and compare the attachments with the downloads under "Applied". Click "Download CV for this job" on an "Apply yourself" post, twice: the second time is immediate.
 6. Press Ctrl+C. The page says that Antar is not running, and the next hourly run still happens.
+
+### Check 8: install, icon, update, uninstall
+
+On a clean user account of Linux, macOS and Windows:
+
+1. Paste the install line from the README. On Linux without Chromium's libraries, it names them and asks before it uses `sudo`; answer once with No and once with Yes.
+2. The icon is in the menu and on the desktop. Click it with the terminal closed: Antar opens in a window without an address bar, and no console window flashes. The taskbar shows the Antar icon (Linux: X11 and Wayland). macOS asks for no Rosetta, and neither Gatekeeper nor SmartScreen blocks the icon.
+3. Click it twice, quickly. `ps` or the Task Manager shows one server. Without Chrome, Edge and Chromium it opens a tab.
+4. Close all windows. After about 10 minutes the server is gone, and the hourly search still happens.
+5. In the Gmail step, both links open the right Google pages.
+6. **Run now** outside the active hours searches at once.
+7. Start with the version before the released one, and press **Update**. The page loads again by itself with the new version, and all settings are there.
+8. `antar uninstall`, once with No and once with Yes. The icon, the schedule and the command are gone. The data is gone only after Yes.
+9. On Windows, repeat 1 and 2 with a user name in Arabic letters.
 
 **If ChatGPT rejects the request** (HTTP 400 in the log), LangChain does not fit the endpoint. The fallback is a small custom chat model over httpx that converts messages and tools and parses the stream.
 

@@ -63,7 +63,7 @@ Out of scope (MVP):
 - FR-22: `antar status` shall show the last run, today's counts, and the session, LLM and Gmail health.
 
 ### Data
-- FR-23: All state shall be local: config, tokens, the LinkedIn browser profile, and the seen/applications store in SQLite (stdlib `sqlite3`). Antar runs no telemetry and has no server of ours. (Acceptance: no network calls go anywhere other than LinkedIn, OpenAI and Gmail SMTP.)
+- FR-23: All state shall be local: config, tokens, the LinkedIn browser profile, and the seen/applications store in SQLite (stdlib `sqlite3`). Antar runs no telemetry and has no server of ours. (Acceptance: no network calls go anywhere other than LinkedIn, OpenAI and Gmail SMTP; since v0.5 also PyPI, once a day.)
 
 ## Non-Functional Requirements
 - NFR-1a [Architecture]: Antar is a real tool-calling agent built on LangChain Deep Agents (`deepagents`). The agent runs the search with the user's configured queries only and decides which posts fit, whom to email and what to write. LinkedIn search, the store, email sending and the report are tools; every hard limit (search budget, daily cap, never-twice, recipient must appear in the post, stop on login/captcha) is enforced inside the tools, never left to the model.
@@ -104,6 +104,15 @@ Out of scope (MVP):
 - **Format:** one plain template printed with Chromium, in the language of the CV (Arabic from right to left), at most 2 pages, with one retry to shorten it.
 - **Reliability:** any failure sends the original CV. After 10 minutes of tailoring in one run, later emails get the original.
 - **Ask mode** shows the CV and can send the original instead. **Apply yourself** writes a CV on click and keeps it. **Applied** offers the file that was sent.
+
+## v0.5: easy install
+- **One line** (`install.sh`, `install.ps1`) installs uv, Antar, Chromium and an icon, and opens Antar. Running it again upgrades and keeps the data. No admin rights, except on Linux after asking, for libraries that Chromium needs.
+- **The icon** runs `antar open`: one background server per user, opened as an app window of Chrome, Edge or Chromium, or as a tab. The window uses the user's normal browser profile, so that links open where the user is signed in.
+- **Locks** (`config.lock`): `server` is held by the UI server, `tick` by a scheduled job, `lock` by whatever changes data. The OS releases them after a crash, so nothing depends on process ids.
+- **Session:** `server.json` (owner only) holds the port and the token. The browser's command line only gets a code that works once, for 2 minutes.
+- **Auto-stop:** open pages ask for the status every minute; after 10 minutes without a request the background server stops. `antar ui` in a terminal does not stop by itself.
+- **Update and uninstall** are done by a copy of `helper.py`, with the Python outside the tool's environment, after Antar has ended: Windows locks the files of running programs. The new server keeps the port and the token, so the open page continues.
+- **On the page:** a status line, Run now (outside active hours too; every limit applies), an update notice, and a Start button at the end of setup. The schedule is never turned on by the installer.
 
 ## Decided (former open questions)
 - LinkedIn code: vendor only login + `search_posts` from upstream.
