@@ -15,11 +15,12 @@ from patchright.sync_api import Error, sync_playwright
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from pypdf import PdfReader
 
-from antar import agent, config, guard
+from antar import agent, config, guard, linkedin
 from antar.config import Config, UserError
 from antar.posts import EMAIL
 
 MAX_PAGES = 2
+PRINT_LIMIT = 60  # seconds
 TOP_LINES = 10  # where a CV shows its links
 SEARCH_PREFERENCES = ("job_titles", "countries", "remote", "excluded_countries")
 PRIVATE_LABELS = {  # the only private fields that a CV may show, and only if the post asks
@@ -288,7 +289,7 @@ def _item(item: Item) -> str:
 def render(page_html: str) -> bytes:
     """Print with a separate, offline browser; the LinkedIn profile is never used."""
     try:
-        with sync_playwright() as playwright:
+        with sync_playwright() as playwright, linkedin.time_limit(playwright, PRINT_LIMIT, "Printing the CV"):
             browser = playwright.chromium.launch(channel="chromium", headless=True)
             try:
                 page = browser.new_context(offline=True, java_script_enabled=False).new_page()

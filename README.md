@@ -48,7 +48,7 @@ curl -LsSf https://raw.githubusercontent.com/mohamedelsayadd/antar/main/install.
 **Windows** (PowerShell or Command Prompt)
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/mohamedelsayadd/antar/main/install.ps1 | iex"
+powershell -ExecutionPolicy ByPass -c "(iwr -useb https://raw.githubusercontent.com/mohamedelsayadd/antar/main/install.ps1).Content | iex"
 ```
 
 It installs [uv](https://docs.astral.sh/uv/) if you do not have it, Antar, a Chromium browser and an **Antar icon**, and then opens Antar. You can read the scripts first: [install.sh](install.sh), [install.ps1](install.ps1). They need no administrator rights. Only on Linux, if system libraries for Chromium are missing, you are asked before your password is used to install them.
@@ -128,7 +128,7 @@ Raising `max_queries`, `max_pages` or the number of runs raises the risk for you
 ## Data and privacy
 
 - Everything is stored in `~/.antar/`, readable only by you. Passwords and tokens are in `secrets.json` in plain text. Antar has no server and no telemetry.
-- Antar contacts only LinkedIn, Gmail and the AI provider you chose. While its page is open, it also asks PyPI once a day for the latest version, without any data about you.
+- Antar contacts only LinkedIn, Gmail and the AI provider you chose. While its page is open, it also asks PyPI every few hours for the latest version, without any data about you.
 - The web page is reachable only from your own computer, and only with the link that the icon or `antar ui` opens. It never shows saved passwords or keys.
 - **Setup** sends your whole CV text to the AI provider, to fill your profile.
 - **Runs** send the posts, your profile, your notes and your CV text. Address, nationality, date of birth and expected salary are left out, and added only for a post that asks for them. Your current salary is never put in these requests or in an email.
@@ -147,6 +147,7 @@ If the plan's limit is reached or the login expires, Antar cannot search, so pos
 - **"No posts recognised":** set LinkedIn's language to English.
 - **LinkedIn shows a security check:** Antar stops for 24 hours. Open LinkedIn in your normal browser and finish the check there.
 - **"Antar is busy" on the page:** a search is running. Try again in a moment.
+- **A search hangs:** a query is stopped after 3 minutes and a run after 30, and the next run continues. The last lines of the log show the step that hung.
 - **Going back to v0.1:** it does not know approvals and would send waiting emails. Reject them first.
 - **The icon does nothing or is missing:** run `antar shortcut`, then `antar open`, and read the message. On Linux, a new icon may appear only after you sign in again.
 - **The update did not work:** run the install line again. Details are in `~/.antar/update.log`.

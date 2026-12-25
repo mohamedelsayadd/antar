@@ -31,6 +31,16 @@ def test_installers_are_short_and_do_nothing_if_cut_off(name):
     assert len(lines) <= 80 and lines[-1].split(" #")[0] in ("main", "Install-Antar")
 
 
+def test_the_windows_command_is_the_same_everywhere_and_runs_one_string():
+    root = Path(__file__).parent.parent
+    url = "https://raw.githubusercontent.com/mohamedelsayadd/antar/main/install"
+    command = 'powershell -ExecutionPolicy ByPass -c "(iwr -useb {}.ps1).Content | iex"'
+    for name in ("README.md", "install.ps1"):
+        assert command.format(url) in (root / name).read_text(encoding="utf-8")
+    page = (root / "web/src/UpdateNotice.tsx").read_text(encoding="utf-8")
+    assert f'"{url}"' in page and command.format("${SCRIPT}") in page
+
+
 def test_errors_are_clear_and_unexpected_ones_are_logged(cfg, home, monkeypatch, capsys):
     def user_error(*args, **kwargs):
         raise config.UserError("Do this instead.")

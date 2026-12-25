@@ -2,17 +2,45 @@
 
 import json
 import logging
+import os
 import sqlite3
+import threading
 from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
 import httpx
 
 from antar import agent, chatgpt, claude, config, db, mail, schedule
 from antar.config import Config, ConfigError, UserError
-from antar.tools import Toolbox, add_alert, can_search, deliver, under_daily_cap
+from antar.tools import RUN_LIMIT, Toolbox, add_alert, can_search, deliver, under_daily_cap
+
+HARD_LIMIT = RUN_LIMIT + 180  # time for the last step to end by itself
 
 logger = logging.getLogger(__name__)
+
+
+@contextmanager
+def _hard_limit() -> Iterator[None]:
+    """The last resort for a run that hangs where no other limit works: ending the process releases its locks."""
+
+    def stop() -> None:
+        logger.critical("The run did not end after %d s; ending this process", HARD_LIMIT)
+        try:
+            with db.connect() as conn:
+                db.set_state(conn, "last_run_summary", "Warning: the run hung, so Antar stopped it.")
+                db.set_state(conn, "last_run_result", json.dumps({"counts": {}, "warnings": 1}))
+        finally:
+            os._exit(1)
+
+    timer = threading.Timer(HARD_LIMIT, stop)
+    timer.daemon = True
+    timer.start()
+    try:
+        yield
+    finally:
+        timer.cancel()
 
 
 def run(cfg: Config) -> str:
@@ -21,7 +49,7 @@ def run(cfg: Config) -> str:
         raise ConfigError("Antar is not ready: " + "; ".join(found) + ". Run: antar setup")
     now = datetime.now(UTC)
     tokens: Counter[str] = Counter()
-    with db.connect() as conn:
+    with _hard_limit(), db.connect() as conn:
         db.set_state(conn, "last_run", db.iso(now))
         db.set_state(conn, "last_run_result", "")
         _clean_up(conn, cfg, now)
@@ -82,6 +110,9 @@ def _run_agents(conn: sqlite3.Connection, box: Toolbox, tokens: Counter[str]) ->
         message = box.next_batch()
     while message:
         if not _run_agent(conn, box, message, tokens):
+            return
+        if box.out_of_time():  # undecided posts stay new for the next run
+            box.warnings.append(f"The run was stopped after {RUN_LIMIT // 60} minutes; the next one continues.")
             return
         box.close_batch()
         if box.searching and not box.search_stopped:

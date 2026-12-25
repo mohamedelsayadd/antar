@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -6,7 +8,7 @@ import pytest
 from fakes import call, limit_as_429
 from test_db import post
 
-from antar import chatgpt, claude, config, db, job, linkedin, mail
+from antar import chatgpt, claude, config, db, job, linkedin, mail, tools
 
 QUERY = 'hiring "AI Engineer"'
 SEARCH = [call("search_linkedin", queries=[0, 1, 2])]
@@ -219,3 +221,29 @@ def test_the_result_is_also_saved_as_data(cfg, site, smtp, use_openai):
     job.run(cfg)
     with db.connect() as conn:
         assert json.loads(db.get_state(conn, "last_run_result")) == {"counts": {"skipped": 3}, "warnings": 0}
+
+
+def test_a_run_without_time_left_ends_and_keeps_its_posts(cfg, site, smtp, use_openai, monkeypatch):
+    site.results[QUERY] = many(3)
+
+    def time_is_up(body):
+        monkeypatch.setattr(tools.Toolbox, "out_of_time", lambda self, needed=0: True)
+        return skip_all(body)
+
+    fake = use_openai(SEARCH, time_is_up)
+    assert "stopped after 30 minutes" in job.run(cfg)
+    assert counts() == {"new": 3} and len(fake.requests) == 2
+
+
+def test_a_run_that_hangs_ends_its_process_and_frees_the_locks(cfg):
+    code = (
+        "import sys, time; from pathlib import Path; from antar import config, db, job;"
+        "config.HOME = Path(sys.argv[1]); config.setup_logging('test');"
+        "job.HARD_LIMIT = 0.5; job._clean_up = lambda *_: time.sleep(60);\n"
+        "with config.lock('tick'), config.lock(): job.run(config.load())"
+    )
+    result = subprocess.run([sys.executable, "-c", code, str(config.HOME)], timeout=30)
+    assert result.returncode == 1 and not config.is_locked("tick") and not config.is_locked("lock")
+    with db.connect() as conn:
+        assert "the run hung" in db.get_state(conn, "last_run_summary")
+    assert "did not end" in (config.HOME / "antar.log").read_text(encoding="utf-8")

@@ -3,7 +3,7 @@ import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from fakes import call
@@ -526,10 +526,29 @@ def test_stop_waits_for_a_running_step(app, client):
     assert client.post("/api/stop").status_code == 200 and stopped
 
 
+def test_opening_with_the_icon_looks_for_an_update_again_after_an_hour(client, monkeypatch):
+    asked = []
+    monkeypatch.setattr(ui.update, "_latest", lambda: asked.append(1) or "")  # PyPI does not answer
+
+    def last_check(hours):
+        with db.connect() as conn:
+            db.set_state(conn, "update_checked", db.iso(datetime.now(UTC) - timedelta(hours=hours)))
+
+    last_check(hours=2)
+    client.get("/api/update")
+    assert not asked
+    client.post("/api/link")
+    for _ in range(3):
+        client.get("/api/update")
+    client.post("/api/link")
+    client.get("/api/update")
+    assert len(asked) == 1
+
+
 def test_update_stops_the_server_unless_a_step_runs(app, client, monkeypatch):
     calls = []
     monkeypatch.setattr(ui.update, "start", lambda: calls.append("helper"))
-    monkeypatch.setattr(ui.update, "check", lambda: {"available": True})
+    monkeypatch.setattr(ui.update, "check", lambda hours: {"available": True})
     app.state.session.stop = lambda: calls.append("stop")
     assert client.get("/api/update").json() == {"available": True}
     app.state.session.task = ui.Task("run")

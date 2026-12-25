@@ -1,4 +1,4 @@
-"""Look for a new version once a day and install it, and remove Antar."""
+"""Look for a new version every few hours and install it, and remove Antar."""
 
 import json
 import logging
@@ -19,17 +19,19 @@ from antar import config, db, schedule, shortcut, window
 
 PACKAGE = "antar-agent"
 PYPI = f"https://pypi.org/pypi/{PACKAGE}/json"
+CHECK_HOURS = 6
+CHECK_HOURS_ICON = 1  # when the user has just opened Antar
 
 logger = logging.getLogger(__name__)
 _helpers: list[subprocess.Popen] = []  # each one waits until its input closes, which must be when Antar ends
 
 
-def check() -> dict:
-    """PyPI is asked at most once a day, also if it does not answer."""
+def check(hours: int = CHECK_HOURS) -> dict:
+    """Ask PyPI, unless it was asked in the last `hours`, also if it did not answer then."""
     now = datetime.now(UTC)
     current = version(PACKAGE)
     with db.connect() as conn:
-        if db.get_state(conn, "update_checked") < db.iso(now - timedelta(days=1)):
+        if db.get_state(conn, "update_checked") < db.iso(now - timedelta(hours=hours)):
             db.set_state(conn, "update_checked", db.iso(now))
             if latest := _latest():
                 db.set_state(conn, "latest_version", latest)
