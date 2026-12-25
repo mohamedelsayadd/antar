@@ -1,5 +1,5 @@
 # Installs or upgrades Antar on Windows, for this user only. Run it again at any time; your data is kept.
-#   powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/mohamedelsayadd/antar/main/install.ps1 | iex"
+#   powershell -ExecutionPolicy ByPass -c "(iwr -useb https://raw.githubusercontent.com/mohamedelsayadd/antar/main/install.ps1).Content | iex"
 
 function Install-Antar {
     $ErrorActionPreference = 'Stop'

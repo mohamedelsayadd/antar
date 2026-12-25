@@ -48,7 +48,7 @@ curl -LsSf https://raw.githubusercontent.com/mohamedelsayadd/antar/main/install.
 **Windows** (PowerShell or Command Prompt)
 
 ```powershell
-powershell -ExecutionPolicy ByPass -c "irm https://raw.githubusercontent.com/mohamedelsayadd/antar/main/install.ps1 | iex"
+powershell -ExecutionPolicy ByPass -c "(iwr -useb https://raw.githubusercontent.com/mohamedelsayadd/antar/main/install.ps1).Content | iex"
 ```
 
 It installs [uv](https://docs.astral.sh/uv/) if you do not have it, Antar, a Chromium browser and an **Antar icon**, and then opens Antar. You can read the scripts first: [install.sh](install.sh), [install.ps1](install.ps1). They need no administrator rights. Only on Linux, if system libraries for Chromium are missing, you are asked before your password is used to install them.
