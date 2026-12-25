@@ -232,9 +232,9 @@ def prefill_step(cfg: Config, full: bool) -> None:
         found = {}
     prefill.fill(cfg, found)
     if full:
-        ask_fields(cfg, prefill.FIELDS)
+        ask_fields(cfg, prefill.DETAILS)
     else:
-        _review(cfg, [field for field in prefill.FIELDS if getattr(cfg, field) not in ("", None)])
+        _review(cfg, [field for field in prefill.DETAILS if getattr(cfg, field) not in ("", None)])
         if cfg.years_experience is None:
             ask_fields(cfg, ("years_experience",))
     if private := steps.private_in_cv(found, cv):
