@@ -34,3 +34,103 @@ jobs:
       - name: Install the wheel and start it
         shell: bash
         run: uv tool install dist/*.whl && "$(uv tool dir --bin)/antar" --help
+
+  wheel:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm --prefix web ci
+      - run: npm --prefix web run build
+      - run: uv build --wheel
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wheel
+          path: dist/
+
+  installer:
+    needs: wheel
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wheel
+          path: dist/
+      - name: A failed step says what failed
+        if: runner.os != 'Windows'
+        run: |
+          if ANTAR_INSTALL_SOURCE=/missing.whl sh install.sh 2> error.txt; then exit 1; fi
+          grep "This step failed: install Antar" error.txt
+      - name: Install
+        if: runner.os != 'Windows'
+        run: cat install.sh | ANTAR_INSTALL_SOURCE="$(ls "$PWD"/dist/*.whl)" sh
+      - name: Install
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:ANTAR_INSTALL_SOURCE = (Get-Item dist\*.whl).FullName
+          Get-Content -Raw install.ps1 | Invoke-Expression
+      - name: The command and the page work
+        run: |
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          antar --version
+          address=$(antar open --no-browser | grep -o 'http://[0-9.:]*')
+          curl -fsS "$address" | grep "<title>Antar</title>"
+      - name: Install again
+        if: runner.os != 'Windows'
+        run: |
+          cat install.sh | ANTAR_INSTALL_SOURCE="$(ls "$PWD"/dist/*.whl)" sh
+          antar --version
+      - name: Install again
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:ANTAR_INSTALL_SOURCE = (Get-Item dist\*.whl).FullName
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          antar --version
+      - name: The icon starts Antar
+        run: |
+          antar stop
+          rm -f ~/.antar/server.json
+          case "$RUNNER_OS" in
+            Linux)
+              sudo apt-get install -y -q desktop-file-utils libglib2.0-bin
+              desktop-file-validate ~/.local/share/applications/antar.desktop
+              gio launch ~/.local/share/applications/antar.desktop ;;
+            macOS)
+              open ~/Applications/Antar.app ;;
+            Windows)
+              powershell -Command '$shell = New-Object -ComObject WScript.Shell
+                foreach ($name in "Desktop", "Programs") {
+                  $path = Join-Path $shell.SpecialFolders.Item($name) "Antar.lnk"
+                  if (-not (Test-Path $path)) { throw "$path is missing" }
+                }
+                Start-Process $path' ;;
+          esac
+          for _ in $(seq 60); do [ -f ~/.antar/server.json ] && break; sleep 1; done
+          antar open --no-browser
+      - name: Uninstall keeps the data
+        run: |
+          echo n | antar uninstall
+          for _ in $(seq 60); do [ -e ~/.local/bin/antar ] || [ -e ~/.local/bin/antar.exe ] || break; sleep 1; done
+          test ! -e ~/.local/bin/antar && test ! -e ~/.local/bin/antar.exe
+          test ! -e ~/Applications/Antar.app && test ! -e ~/.local/share/applications/antar.desktop
+          test -f ~/.antar/antar.db -o -f ~/.antar/antar.log
+      - name: Log
+        if: failure()
+        run: cat ~/.antar/*.log

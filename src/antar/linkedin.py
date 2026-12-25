@@ -8,6 +8,7 @@ read per search result.
 
 import logging
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -79,6 +80,39 @@ def install_browser() -> None:
         raise config.UserError(
             "Chromium could not be installed. Check your connection and try again.", "browser_install"
         )
+
+
+def set_up_browser() -> None:
+    """Install Chromium and, on Linux after asking, the system libraries it needs."""
+    install_browser()
+    if sys.platform != "linux" or not (problem := _start_problem()):
+        return
+    command = [sys.executable, "-m", "patchright", "install-deps", "chromium"]
+    listing = subprocess.run([*command, "--dry-run"], capture_output=True, text=True)
+    packages = re.findall(r"^  (\S+)$", listing.stdout, re.M) if listing.returncode else []
+    print("Antar searches LinkedIn with its own Chromium, which does not start because system libraries are missing.")
+    if not packages:  # not Debian or Ubuntu
+        missing = sorted(set(re.findall(r"lib[\w.+-]+\.so[\w.]*", problem)))
+        print(f"Install them with your package manager: {', '.join(missing) or problem.strip()[:300]}")
+        return
+    print(f"Missing packages: {', '.join(packages)}")
+    if sys.stdin and sys.stdin.isatty():
+        answer = input("Install them now? This needs the password of this computer [y/N] ")
+        if answer.strip().lower() in ("y", "yes") and subprocess.run(command).returncode == 0 and not _start_problem():
+            print("Chromium works now.")
+            return
+    print(f"Searching will not work until you run this command:\n  {shlex.join(command)}")
+
+
+def _start_problem() -> str:
+    """Trying is the only sure test: the list of packages also has some that Chromium can start without."""
+    try:
+        with sync_playwright() as playwright:
+            playwright.chromium.launch(channel="chromium").close()
+    except Error as e:
+        logger.warning("Chromium does not start: %s", e)
+        return str(e)
+    return ""
 
 
 @contextmanager

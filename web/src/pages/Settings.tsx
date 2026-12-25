@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import type { State } from "../api";
 import { About } from "../cards/About";
 import { Applying } from "../cards/Applying";
@@ -9,23 +10,32 @@ import { LinkedIn } from "../cards/LinkedIn";
 import { Llm } from "../cards/Llm";
 import { Schedule } from "../cards/Schedule";
 import { Search } from "../cards/Search";
+import { Uninstall } from "../cards/Uninstall";
 
-type Props = { state: State; onState: (state: State) => void; onChange: () => void };
+type Props = { card: string; state: State; onState: (state: State) => void; onChange: () => void };
 
-export function Settings({ onChange, ...props }: Props) {
+export function Settings({ card, onChange, ...props }: Props) {
   const { state } = props;
+  useEffect(() => document.getElementById(card)?.scrollIntoView?.(), [card]);
   return (
     <>
       <Applying {...props} />
-      <Schedule state={state} onChange={onChange} />
+      <div id="schedule">
+        <Schedule state={state} onChange={onChange} />
+      </div>
       <Search {...props} />
       <Limits {...props} />
       <About {...props} />
       <Cv {...props} />
       <Details {...props} />
-      <Llm state={state} onChange={onChange} />
+      <div id="llm">
+        <Llm state={state} onChange={onChange} />
+      </div>
       <Gmail {...props} />
-      <LinkedIn state={state} onChange={onChange} />
+      <div id="linkedin">
+        <LinkedIn state={state} onChange={onChange} />
+      </div>
+      <Uninstall />
     </>
   );
 }

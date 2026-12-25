@@ -1,15 +1,33 @@
+import json
 import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 
 import pytest
+from fakes import call
 from fastapi.testclient import TestClient
 from test_db import post
 from test_wizard import CV_TEXT, pdf
 
 from antar import __main__ as cli
-from antar import agent, approvals, chatgpt, claude, config, db, job, linkedin, prefill, schedule, steps, tailor, ui
+from antar import (
+    agent,
+    approvals,
+    chatgpt,
+    claude,
+    config,
+    db,
+    job,
+    linkedin,
+    prefill,
+    schedule,
+    steps,
+    tailor,
+    ui,
+    window,
+)
 
 PORT = 8765
 URL = f"http://127.0.0.1:{PORT}"
@@ -69,6 +87,20 @@ def test_the_link_sets_a_cookie_and_leaves_the_address_bar(app):
     assert "HttpOnly" in cookie and "SameSite=strict" in cookie
     assert client.get("/api/state").status_code == 200
     assert "default-src 'self'" in client.get("/").headers["content-security-policy"]
+
+
+def test_a_link_from_the_icon_works_once(app, client, monkeypatch):
+    def visit(code):
+        browser = TestClient(app, base_url=URL)
+        assert browser.get(f"/?code={code}").url == f"{URL}/"
+        return browser.get("/api/state").status_code
+
+    code = client.post("/api/link").json()["code"]
+    assert [visit(code), visit(code), visit("unknown")] == [200, 401, 401]
+    late = client.post("/api/link").json()["code"]
+    now = time.monotonic()
+    monkeypatch.setattr(ui.time, "monotonic", lambda: now + ui.CODE_SECONDS + 1)
+    assert visit(late) == 401
 
 
 @pytest.mark.parametrize(
@@ -142,6 +174,61 @@ def test_unexpected_errors_show_no_details(client, monkeypatch):
     monkeypatch.setattr(approvals, "page", lambda *args: 1 / 0)
     response = client.get("/api/posts?list=link")
     assert (response.status_code, response.json()) == (500, {"code": "failed", "value": ""})
+
+
+# Status and runs
+
+
+def test_status(client, cfg, monkeypatch):
+    assert client.get("/api/status").json() == {
+        "running": False, "last_run": "", "last_result": None, "next_run": "", "schedule": False, "cooldown_until": "",
+    }  # fmt: skip
+    monkeypatch.setattr(schedule, "is_on", lambda: True)
+    cfg.active_hours = [0, 23]
+    config.save(cfg)
+    assert client.get("/api/status").json()["next_run"]
+    (config.HOME / "cv.txt").unlink()
+    assert client.get("/api/status").json()["next_run"] == ""
+
+
+def test_run_now_ignores_the_hours_but_not_the_limits(client, cfg, site, use_smtp, use_openai, monkeypatch):
+    smtp = use_smtp()
+    pause = time.sleep
+    monkeypatch.setattr(time, "sleep", lambda seconds: pause(seconds) if seconds < 1 else pytest.fail("a delay"))
+    now = datetime.now().hour
+    cfg.active_hours = [(now + 2) % 24] * 2
+    cfg.max_emails_per_day, cfg.jitter_minutes = 0, 10
+    config.save(cfg)
+    with db.connect() as conn:
+        db.add_post(conn, post("k1"), "pending")
+        db.update_post(conn, "k1", approval="approved", to_email="hr@x.com", subject="S", email_body=BODY)
+    use_openai([call("search_linkedin", queries=[0, 1, 2])])
+    assert client.post("/api/run").status_code == 202
+    assert finished(client)["state"] == "done"
+    assert len(site.searched) == 3 and not smtp.sent
+    status = client.get("/api/status").json()
+    assert status["last_run"] and status["last_result"]["warnings"] == 0 and not status["running"]
+
+
+def test_run_now_says_why_it_cannot_run(client, cfg, site, use_smtp):
+    use_smtp()
+    with config.lock():
+        client.post("/api/run")
+        assert finished(client)["error"]["code"] == "busy"
+    with db.connect() as conn:
+        db.set_state(conn, "llm", "expired")
+    client.post("/api/run")
+    assert finished(client)["error"]["code"] == "llm_expired"
+    config.save(config.Config())
+    client.post("/api/run")
+    assert finished(client)["error"]["code"] == "not_ready"
+
+
+def test_status_shows_a_run_that_is_going_on(app, client, cfg):
+    app.state.session.task = ui.Task("run")
+    assert client.get("/api/status").json()["running"]
+    app.state.session.task = ui.Task("linkedin")
+    assert not client.get("/api/status").json()["running"]
 
 
 # CV
@@ -417,11 +504,110 @@ def test_open_socket_is_local_and_falls_back():
     second.close()
 
 
+def test_stop_waits_for_a_running_step(app, client):
+    stopped, finish = [], threading.Event()
+    app.state.session.stop = lambda: stopped.append(True)
+    app.state.session.start("run", lambda task: finish.wait(5) and {})
+    assert client.post("/api/stop").json()["code"] == "busy" and not stopped
+    finish.set()
+    finished(client)
+    assert client.post("/api/stop").status_code == 200 and stopped
+
+
+def test_update_stops_the_server_unless_a_step_runs(app, client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(ui.update, "start", lambda: calls.append("helper"))
+    monkeypatch.setattr(ui.update, "check", lambda: {"available": True})
+    app.state.session.stop = lambda: calls.append("stop")
+    assert client.get("/api/update").json() == {"available": True}
+    app.state.session.task = ui.Task("run")
+    assert client.post("/api/update").json()["code"] == "busy" and not calls
+    app.state.session.task = None
+    assert client.post("/api/update").status_code == 202 and calls == ["helper", "stop"]
+
+
+@pytest.fixture
+def checks(app, monkeypatch):
+    """Calls the hook before each check of an unused server, until it stops."""
+    session = app.state.session
+
+    def run(hook):
+        done, stopped = [], []
+
+        def sleep(seconds):
+            assert seconds == ui.CHECK_SECONDS and not stopped
+            done.append(True)
+            hook(len(done))
+
+        with monkeypatch.context() as patch:
+            patch.setattr(ui.time, "sleep", sleep)
+            session.stop = lambda: stopped.append(True)
+            ui.stop_when_unused(session)
+        assert stopped
+        return len(done)
+
+    return run
+
+
+def test_the_server_stops_ten_minutes_after_the_last_page(app, client, checks):
+    app.state.session.was_used = False
+    assert ui.CHECK_SECONDS * ui.UNUSED_CHECKS == 600
+    assert checks(lambda number: None) == 20
+    assert checks(lambda number: number == 20 and client.get("/api/task")) == 40
+
+
+def test_an_old_page_does_not_keep_the_server_alive(app, checks):
+    old = TestClient(app, base_url=URL, cookies={f"antar_{PORT}": "old"})
+    assert checks(lambda number: old.get("/api/state")) == 20
+
+
+def test_the_server_does_not_stop_during_a_step(app, checks):
+    task = app.state.session.task = ui.Task("run")
+    assert checks(lambda number: number == 50 and setattr(task, "state", "done")) == 69
+
+
+@pytest.fixture
+def served(home, tmp_path, monkeypatch):
+    """The arguments of each server that would run."""
+    monkeypatch.setattr(ui, "files", lambda name: tmp_path)
+    (tmp_path / "ui_static").mkdir()
+    (tmp_path / "ui_static" / "index.html").write_text("page")
+    servers = []
+
+    def run(self, sockets):
+        servers.append((sockets[0].getsockname()[1], json.loads((home / "server.json").read_text())))
+        sockets[0].close()
+
+    monkeypatch.setattr(ui.uvicorn.Server, "run", run)
+    return servers
+
+
+def test_the_background_server_opens_nothing_and_can_resume(served, opened, capsys, monkeypatch):
+    unused = []
+    monkeypatch.setattr(ui, "stop_when_unused", lambda session: unused.append(True))
+    assert cli.main(["ui", "--port", "0", "--background"]) == 0
+    assert cli.main(["ui", "--port", "0", "--background", "--resume"]) == 0
+    assert cli.main(["ui", "--port", "0", "--background"]) == 0
+    assert unused == [True] * 3 and opened == [] and capsys.readouterr().out == ""
+    assert all(port == file["port"] for port, file in served)
+    assert served[0] == served[1] and served[2][1]["token"] != served[0][1]["token"]
+
+
+def test_a_second_ui_command_opens_the_running_one(served, monkeypatch, capsys):
+    shown = []
+    monkeypatch.setattr(window, "show", lambda: shown.append(True))
+    with config.lock("server"):
+        assert cli.main(["ui"]) == 0
+    assert shown and not served and "already running" in capsys.readouterr().out
+
+
 def test_command_opens_the_page_with_the_token(home, tmp_path, opened, monkeypatch, capsys):
     monkeypatch.setattr(ui, "files", lambda name: tmp_path)
     assert cli.main(["ui", "--port", "0"]) == 1 and "npm" in capsys.readouterr().err
     (tmp_path / "ui_static").mkdir()
     (tmp_path / "ui_static" / "index.html").write_text("page")
+
+    monkeypatch.setattr(ui, "stop_when_unused", lambda session: pytest.fail("only in the background"))
 
     def run(self, sockets):
         client = TestClient(self.config.app, base_url=opened[0].split("/?")[0])

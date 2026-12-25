@@ -50,6 +50,20 @@ export type State = {
   waiting: number;
 };
 
+export type Status = {
+  running: boolean;
+  last_run: string;
+  last_result: { counts: Record<string, number>; warnings: number } | null;
+  next_run: string;
+  schedule: boolean;
+  cooldown_until: string;
+};
+
+export type Update = { current: string; latest: string; available: boolean; failed: boolean };
+
+/** An object, so that tests can replace it. */
+export const page = { reload: () => window.location.reload() };
+
 export type Post = {
   key: string;
   company: string;

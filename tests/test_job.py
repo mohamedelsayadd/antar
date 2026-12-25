@@ -211,3 +211,11 @@ def test_status(cfg, use_smtp, monkeypatch):
     monkeypatch.setattr(claude, "list_models", lambda: ["other"])
     text = job.status(cfg)
     assert "Could not reach Gmail" in text and "no longer available" in text and "LinkedIn:  ok" in text
+
+
+def test_the_result_is_also_saved_as_data(cfg, site, smtp, use_openai):
+    site.results[QUERY] = many(3)
+    use_openai(SEARCH, skip_all)
+    job.run(cfg)
+    with db.connect() as conn:
+        assert json.loads(db.get_state(conn, "last_run_result")) == {"counts": {"skipped": 3}, "warnings": 0}
