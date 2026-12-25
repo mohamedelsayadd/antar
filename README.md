@@ -147,6 +147,7 @@ If the plan's limit is reached or the login expires, Antar cannot search, so pos
 - **"No posts recognised":** set LinkedIn's language to English.
 - **LinkedIn shows a security check:** Antar stops for 24 hours. Open LinkedIn in your normal browser and finish the check there.
 - **"Antar is busy" on the page:** a search is running. Try again in a moment.
+- **A search hangs:** a query is stopped after 3 minutes and a run after 30, and the next run continues. The last lines of the log show the step that hung.
 - **Going back to v0.1:** it does not know approvals and would send waiting emails. Reject them first.
 - **The icon does nothing or is missing:** run `antar shortcut`, then `antar open`, and read the message. On Linux, a new icon may appear only after you sign in again.
 - **The update did not work:** run the install line again. Details are in `~/.antar/update.log`.
