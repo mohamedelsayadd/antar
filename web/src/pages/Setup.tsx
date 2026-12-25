@@ -13,6 +13,7 @@ import { Search } from "../cards/Search";
 import { Button, Card, ErrorNote, useAction } from "../fields";
 import { Check, Choice } from "../form";
 import { type Key, useLanguage } from "../i18n";
+import { Icon } from "../icons";
 import { Layout, Steps } from "../Sidebar";
 
 const STEPS = ["welcome", "about", "llm", "details", "search", "gmail", "linkedin", "applying", "done"] as const;
@@ -68,7 +69,10 @@ export function Setup({ state, onState, onChange, onFinish, error }: Props) {
     <Layout width="small" nav={<Steps titles={STEPS.map((name) => t(TITLES[name]))} current={number} />}>
       <ErrorNote error={error} />
       <div>
-        <p className="mb-2 font-medium">{t("setup.step", { number: number + 1, count: STEPS.length })}</p>
+        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+          <h1 className="text-2xl font-semibold tracking-tight rtl:tracking-normal">{t("setup.title")}</h1>
+          <p className="text-sm text-muted">{t("setup.step", { number: number + 1, count: STEPS.length })}</p>
+        </div>
         <div
           role="progressbar"
           aria-label={t("setup.progress")}
@@ -76,7 +80,7 @@ export function Setup({ state, onState, onChange, onFinish, error }: Props) {
           aria-valuemax={STEPS.length}
           className="h-2 overflow-hidden rounded-full bg-line"
         >
-          <div className="h-full bg-primary" style={{ width: `${((number + 1) / STEPS.length) * 100}%` }} />
+          <div className="h-full rounded-full bg-primary transition-all duration-200" style={{ width: `${((number + 1) / STEPS.length) * 100}%` }} />
         </div>
       </div>
       {step === "welcome" && (
@@ -109,6 +113,7 @@ export function Setup({ state, onState, onChange, onFinish, error }: Props) {
       {step === "done" && <Schedule state={state} onChange={onChange} onDone={onFinish} full={full} />}
       {number > 0 && (
         <Button look="plain" onClick={() => (showsLimits ? setShowsLimits(false) : go(number - 1))}>
+          <Icon name="back" className="size-4" />
           {t("action.back")}
         </Button>
       )}
@@ -138,13 +143,18 @@ function Welcome({
           { value: "full", label: t("welcome.full"), hint: t("welcome.full_hint") },
         ]}
       />
-      <h3 className="font-medium">{t("risk.title")}</h3>
-      <ul className="list-disc space-y-1 ps-6">
-        <li>{t("risk.linkedin")}</li>
-        <li>{t("risk.email")}</li>
-        <li>{t("risk.data")}</li>
-        <li>{t("risk.cv")}</li>
-      </ul>
+      <div className="space-y-2 rounded-lg border border-warn/25 bg-warn-bg p-4">
+        <h3 className="flex items-center gap-2 font-semibold text-warn">
+          <Icon name="warning" />
+          {t("risk.title")}
+        </h3>
+        <ul className="list-disc space-y-1.5 ps-5 leading-relaxed">
+          <li>{t("risk.linkedin")}</li>
+          <li>{t("risk.email")}</li>
+          <li>{t("risk.data")}</li>
+          <li>{t("risk.cv")}</li>
+        </ul>
+      </div>
       <Check label={t("risk.accept")} checked={accepted} onChange={setAccepted} />
       <ErrorNote error={error} />
       <Button

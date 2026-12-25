@@ -1,6 +1,6 @@
-import { type FormEvent, type ReactNode, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useState } from "react";
 import { api, type Config, type State } from "./api";
-import { Button, Card, ErrorNote, Field, useAction } from "./fields";
+import { Button, Card, COLUMN, ErrorNote, Field, useAction } from "./fields";
 import { type Key, useLanguage } from "./i18n";
 import { useToast } from "./toast";
 
@@ -18,8 +18,13 @@ export function useConfigForm(names: readonly Name[], { state, onState, onDone }
   const [values, setValues] = useState(saved);
   const toast = useToast();
   const { busy, error, run } = useAction();
+  const [followed, setFollowed] = useState(saved);
   // Follow what the server stored, but keep edits here while another card is saved.
-  useEffect(() => setValues(saved), [JSON.stringify(saved)]);
+  // Not in an effect: it also runs after the first paint, and would undo an edit made before that.
+  if (!isSame(followed, saved)) {
+    setFollowed(saved);
+    setValues(saved);
+  }
 
   function set(changes: Partial<Config>) {
     setValues((old) => ({ ...old, ...changes }));
@@ -69,7 +74,7 @@ export function ConfigForm({
   const { t } = useLanguage();
   return (
     <Card title={title}>
-      <form noValidate onSubmit={form.submit} className="space-y-5">
+      <form noValidate onSubmit={form.submit} className={COLUMN}>
         {children}
         <ErrorNote error={form.error} />
         <Button type="submit" disabled={form.busy || disabled}>

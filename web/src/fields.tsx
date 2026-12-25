@@ -3,7 +3,7 @@ import { ApiError } from "./api";
 import { useLanguage } from "./i18n";
 import { Icon, type IconName } from "./icons";
 
-const INPUT =
+export const INPUT =
   "mt-1.5 w-full rounded-lg border bg-surface px-3 py-2 text-base sm:text-sm disabled:bg-subtle disabled:text-muted";
 
 const BUTTON =
@@ -33,16 +33,19 @@ export function ButtonLink({ look = "primary", href, download, children }: LinkP
   );
 }
 
+/** Rows under each other; buttons keep their own width. */
+export const COLUMN = "flex flex-col gap-5 *:min-w-0 [&>button]:self-start";
+
 type CardProps = { title?: ReactNode; note?: ReactNode; aside?: ReactNode; children: ReactNode };
 
 export function Card({ title, note, aside, children }: CardProps) {
   return (
-    <section className="space-y-5 rounded-xl border border-line bg-surface p-5 shadow-card md:p-6">
+    <section className={`${COLUMN} rounded-xl border border-line bg-surface p-5 text-sm shadow-card md:p-6`}>
       {title && (
         <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
           <div className="min-w-0 sm:flex-1">
             <h2 className="text-lg font-semibold text-pretty">{title}</h2>
-            {note && <p className="mt-0.5 text-sm text-muted">{note}</p>}
+            {note && <p className="mt-0.5 text-muted">{note}</p>}
           </div>
           {aside}
         </header>

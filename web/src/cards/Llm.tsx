@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api, type State } from "../api";
-import { Button, Card, ErrorNote, Field, Notice, useAction } from "../fields";
+import { Button, Card, ErrorNote, Field, INPUT, Notice, useAction } from "../fields";
 import { Check, Choice, Continue } from "../form";
 import { useLanguage } from "../i18n";
 import { useTask } from "../task";
@@ -161,7 +161,7 @@ function Model({ model, onChange }: { model: string; onChange: () => void }) {
           {t("llm.model")}
           <select
             dir="ltr"
-            className="mt-1 block w-full rounded-lg border border-line bg-surface px-3 py-2"
+            className={`${INPUT} border-control/60`}
             value={model}
             disabled={busy}
             onChange={(e) =>
