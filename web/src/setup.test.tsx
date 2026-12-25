@@ -101,7 +101,7 @@ test("quick setup from the first page to the dashboard", async () => {
   await click("Continue");
   expect(((await screen.findByLabelText(/Ask me before applying/)) as HTMLInputElement).checked).toBe(true);
   await click("Continue");
-  await click("Start searching every hour");
+  await click("Start");
   await screen.findByRole("tab", { name: /Waiting for approval/ });
   expect(calls.some((c) => c.request === "PUT /schedule")).toBe(true);
 }, 20_000);
