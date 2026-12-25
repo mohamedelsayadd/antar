@@ -51,7 +51,7 @@ export function fakeApi(own: Record<string, Answer>) {
     calls.push({ request, body });
     if (!(request in answers)) throw new Error(`Unexpected request: ${request}`);
     const answer = answers[request];
-    const result = typeof answer === "function" ? answer(body) : answer;
+    const result = typeof answer === "function" ? await answer(body) : answer;
     return result instanceof Response ? result : new Response(JSON.stringify(result));
   });
   return calls;

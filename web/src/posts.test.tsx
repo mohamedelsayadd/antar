@@ -80,7 +80,8 @@ test("applied and apply-yourself lists", async () => {
   expect(apply.getAttribute("href")).toBe("https://lnkd.in/ecJw-pGR");
   expect(apply.getAttribute("target")).toBe("_blank");
   expect(screen.getByRole("link", { name: "Open post" }).getAttribute("href")).toBe(POST.link);
-  expect(screen.getAllByText("AI Engineer @ Nile Labs")).toHaveLength(2);
+  expect(screen.getAllByRole("heading", { level: 2, name: "AI Engineer" })).toHaveLength(2);
+  expect(screen.getAllByText("Nile Labs")).toHaveLength(2);
   expect(screen.getByText("Remote. Apply through their form.")).toBeTruthy();
   expect(screen.getByText("Antar could not decide")).toBeTruthy();
   expect(screen.getAllByText(POST.text)[0].closest("details")?.open).toBe(false);
@@ -182,4 +183,18 @@ test("the CV that was sent can be downloaded, and without tailoring nothing is s
   await goTo("Apply yourself");
   await screen.findByText("Show the job post");
   expect(screen.queryByText("Download CV for this job")).toBeNull();
+});
+
+test("grey shapes stand for a list that is loading", async () => {
+  let show = () => {};
+  const loaded = new Promise<Response>((resolve) => {
+    show = () => resolve(new Response(JSON.stringify({ items: [], total: 0 })));
+  });
+  fakeApi({ ...waiting, [LIST]: () => loaded });
+  open();
+  await goTo("Waiting for approval");
+  expect(screen.getByText("Loading…")).toBeTruthy();
+  show();
+  expect(await screen.findByText(/^Nothing is waiting for you/)).toBeTruthy();
+  expect(screen.queryByText("Loading…")).toBeNull();
 });

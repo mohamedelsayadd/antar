@@ -14,7 +14,7 @@ const PAGES: { name: PageName; href: string; text: Key; icon: IconName }[] = [
   { name: "settings", href: "#/settings", text: "nav.settings", icon: "settings" },
 ];
 const WIDTHS = { small: "max-w-2xl", medium: "max-w-3xl", large: "max-w-5xl" };
-const ROW = "flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors";
+const ROW = "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors";
 
 type LayoutProps = { nav?: ReactNode; width?: keyof typeof WIDTHS; children: ReactNode };
 
@@ -45,7 +45,7 @@ export function Layout({ nav, width = "medium", children }: LayoutProps) {
       <aside
         id="sidebar"
         onClick={(event) => (event.target as Element).closest("a") && setIsOpen(false)}
-        className={`fixed inset-y-0 start-0 z-40 flex w-72 flex-col gap-6 overflow-y-auto border-e border-line bg-surface p-3 pt-4 md:w-64 max-md:transition-all max-md:duration-200 ${
+        className={`fixed inset-y-0 start-0 z-40 flex w-72 flex-col gap-6 overflow-y-auto border-e border-line bg-surface p-3 pt-4 md:w-66 max-md:transition-all max-md:duration-200 ${
           isOpen ? "max-md:shadow-float" : "max-md:invisible max-md:-translate-x-full max-md:rtl:translate-x-full"
         }`}
       >
@@ -65,7 +65,7 @@ export function Layout({ nav, width = "medium", children }: LayoutProps) {
         <Preferences />
       </aside>
       {isOpen && <div className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setIsOpen(false)} />}
-      <div inert={isOpen} className="min-h-dvh md:ps-64">
+      <div inert={isOpen} className="min-h-dvh md:ps-66">
         <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-line bg-surface px-3 md:hidden">
           <Brand />
           <button

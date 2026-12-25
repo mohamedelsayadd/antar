@@ -33,10 +33,20 @@ export function ButtonLink({ look = "primary", href, download, children }: LinkP
   );
 }
 
-export function Card({ title, children }: { title?: ReactNode; children: ReactNode }) {
+type CardProps = { title?: ReactNode; note?: ReactNode; aside?: ReactNode; children: ReactNode };
+
+export function Card({ title, note, aside, children }: CardProps) {
   return (
-    <section className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card md:p-6">
-      {title && <h2 className="text-lg font-semibold">{title}</h2>}
+    <section className="space-y-5 rounded-xl border border-line bg-surface p-5 shadow-card md:p-6">
+      {title && (
+        <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
+          <div className="min-w-0 sm:flex-1">
+            <h2 className="text-lg font-semibold text-pretty">{title}</h2>
+            {note && <p className="mt-0.5 text-sm text-muted">{note}</p>}
+          </div>
+          {aside}
+        </header>
+      )}
       {children}
     </section>
   );
@@ -74,7 +84,7 @@ export function Field({
     dir: "auto",
     "aria-invalid": !!error,
     "aria-describedby": hint || error ? `${id}-note` : undefined,
-    className: `${INPUT} ${error ? "border-bad" : "border-control/60 hover:border-control"}`,
+    className: `${INPUT} ${multiline ? "field-sizing-content max-h-128 min-h-24 leading-relaxed" : ""} ${error ? "border-bad" : "border-control/60 hover:border-control"}`,
     ...props,
   };
   return (
@@ -82,7 +92,7 @@ export function Field({
       <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
-      {multiline ? <textarea rows={8} {...shared} /> : <input {...shared} />}
+      {multiline ? <textarea rows={4} {...shared} /> : <input {...shared} />}
       {(error || hint) && (
         <p id={`${id}-note`} className={`mt-1 text-sm ${error ? "text-bad" : "text-muted"}`}>
           {error || hint}

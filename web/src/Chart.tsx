@@ -49,6 +49,29 @@ export function Chart({ days }: { days: Day[] }) {
 
   return (
     <div className="relative space-y-5">
+      <div className="sr-only">
+        <table>
+          <caption>{t("chart.title")}</caption>
+          <thead>
+            <tr>
+              <th>{t("chart.day")}</th>
+              {SERIES.map(({ name, text }) => (
+                <th key={name}>{t(text)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {days.map((item) => (
+              <tr key={item.date}>
+                <th>{day(item.date, { dateStyle: "medium" })}</th>
+                {SERIES.map(({ name }) => (
+                  <td key={name}>{item[name]}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
       <div className="flex gap-3 pt-2">
         <div aria-hidden className="relative h-60 w-7 shrink-0 text-xs text-muted tabular-nums">
           {axis.map((value) => (
@@ -103,11 +126,11 @@ export function Chart({ days }: { days: Day[] }) {
               <Tooltip item={days[active]} at={(active + 0.5) / days.length} height={totals[active] / top} />
             )}
           </div>
-          <div aria-hidden className="mt-2 flex h-4 text-xs text-muted">
+          <div aria-hidden className="mt-2 flex h-4 text-xs text-muted max-sm:text-[0.6875rem]">
             {days.map((item, index) => (
-              <span key={item.date} className={`flex w-0 grow whitespace-nowrap ${range === 30 && index === 29 ? "justify-end" : "justify-center"}`}>
+              <span key={item.date} className="flex w-0 grow justify-center whitespace-nowrap">
                 {(days.length - 1 - index) % LABEL_EVERY[range] === 0 &&
-                  day(item.date, range === 7 ? { weekday: "short" } : { day: "numeric", month: "short" })}
+                  day(item.date, range === 7 ? { weekday: "short" } : { day: "numeric", month: "numeric" })}
               </span>
             ))}
           </div>
@@ -131,29 +154,6 @@ export function Chart({ days }: { days: Day[] }) {
             </button>
           );
         })}
-      </div>
-      <div className="sr-only">
-        <table>
-          <caption>{t("chart.title")}</caption>
-          <thead>
-            <tr>
-              <th>{t("chart.day")}</th>
-              {SERIES.map(({ name, text }) => (
-                <th key={name}>{t(text)}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {days.map((item) => (
-              <tr key={item.date}>
-                <th>{day(item.date, { dateStyle: "medium" })}</th>
-                {SERIES.map(({ name }) => (
-                  <td key={name}>{item[name]}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
       </div>
     </div>
   );

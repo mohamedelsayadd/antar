@@ -3,8 +3,9 @@ import { api, type Decision, type ListName, type Post } from "../api";
 import { Button, ButtonLink, Card, ErrorNote, Field, Notice, useAction } from "../fields";
 import { Check } from "../form";
 import { type Key, useLanguage } from "../i18n";
+import { Icon } from "../icons";
 import { useTask } from "../task";
-import { EmptyState, PageHeader, Skeleton } from "../ui";
+import { Badge, EmptyState, PageHeader, Skeleton } from "../ui";
 
 const PAGE_SIZE = 20;
 
@@ -60,25 +61,38 @@ export function Posts({ list, tailors, onDecision, children }: Props) {
   );
 }
 
-function Title({ post }: { post: Post }) {
+/** The role above the company, or else who wrote the post. */
+function useHeading(post: Post): { title: ReactNode; note?: ReactNode } {
   const { t } = useLanguage();
-  const parts = [post.role, post.company].filter(Boolean);
-  return <bdi>{parts.length ? parts.join(" @ ") : t("post.by", { author: post.author })}</bdi>;
+  const [title, note] = [post.role, post.company].filter(Boolean);
+  if (!title) return { title: <bdi>{t("post.by", { author: post.author })}</bdi> };
+  return { title: <bdi>{title}</bdi>, note: note && <bdi>{note}</bdi> };
 }
 
-function Line({ label, value }: { label: Key; value: string }) {
+/** Rows of a label and a value. */
+function Facts({ children }: { children: ReactNode }) {
+  return <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">{children}</dl>;
+}
+
+function Fact({ label, value }: { label: Key; value: string }) {
   const { t } = useLanguage();
   return (
-    <p>
-      <span className="text-muted">{t(label)}</span> <bdi>{value}</bdi>
-    </p>
+    <>
+      <dt className="text-muted">{t(label)}</dt>
+      <dd className="min-w-0 break-words">
+        <bdi>{value}</bdi>
+      </dd>
+    </>
   );
 }
 
 /** Text written by a stranger or the AI, never by Antar's UI. */
 function Quote({ text }: { text: string }) {
   return (
-    <div dir="auto" className="max-h-72 overflow-auto rounded-lg bg-subtle p-3 break-words whitespace-pre-wrap">
+    <div
+      dir="auto"
+      className="max-h-96 overflow-auto rounded-lg bg-subtle p-4 text-sm leading-relaxed break-words whitespace-pre-wrap"
+    >
       {text}
     </div>
   );
@@ -97,9 +111,12 @@ function PostLink({ post }: { post: Post }) {
 function PostText({ post }: { post: Post }) {
   const { t } = useLanguage();
   return (
-    <details>
-      <summary className="cursor-pointer font-medium">{t("post.text")}</summary>
-      <div className="mt-2">
+    <details className="group">
+      <summary className="inline-flex list-none items-center gap-1.5 rounded-sm text-sm font-medium text-link [&::-webkit-details-marker]:hidden">
+        <Icon name="forward" className="size-4 transition-transform group-open:rotate-90 rtl:group-open:-rotate-90" />
+        {t("post.text")}
+      </summary>
+      <div className="mt-3">
         <Quote text={post.text} />
       </div>
     </details>
@@ -113,11 +130,9 @@ function JobCv({ post }: { post: Post }) {
   const { t } = useLanguage();
   const [isReady, setIsReady] = useState(post.cv === "tailored");
   return isReady ? (
-    <div>
-      <ButtonLink look="plain" download href={cvAddress(post)}>
-        {t("post.write_cv")}
-      </ButtonLink>
-    </div>
+    <ButtonLink look="plain" download href={cvAddress(post)}>
+      {t("post.write_cv")}
+    </ButtonLink>
   ) : (
     <WriteCv post={post} onDone={() => setIsReady(true)} />
   );
@@ -133,13 +148,18 @@ function WriteCv({ post, onDone }: { post: Post; onDone: () => void }) {
     onDone();
   });
   return (
-    <div className="space-y-3">
+    <>
       <Button look="plain" onClick={start} disabled={busy}>
         {t(running ? "action.working" : "post.write_cv")}
+        <Icon name="download" className="size-4" />
       </Button>
-      {running && <Notice>{t("post.writing_cv")}</Notice>}
-      <ErrorNote error={error} />
-    </div>
+      {(running || error) && (
+        <div className="basis-full">
+          {running && <Notice>{t("post.writing_cv")}</Notice>}
+          <ErrorNote error={error} />
+        </div>
+      )}
+    </>
   );
 }
 
@@ -147,29 +167,42 @@ type PostCardProps = { post: Post; list: "applied" | "link" | "queued"; tailors?
 
 function PostCard({ post, list, tailors }: PostCardProps) {
   const { t, date, fromCode } = useLanguage();
+  const heading = useHeading(post);
   if (list === "link") {
     return (
-      <Card title={<Title post={post} />}>
-        {post.reason && <p dir="auto">{fromCode("reason", post.reason) ?? post.reason}</p>}
+      <Card {...heading}>
+        {post.reason && (
+          <p dir="auto" className="text-sm">
+            {fromCode("reason", post.reason) ?? post.reason}
+          </p>
+        )}
+        <PostText post={post} />
         <div className="flex flex-wrap gap-3">
           {/^https?:\/\//i.test(post.apply_url) && <ButtonLink href={post.apply_url}>{t("post.apply")}</ButtonLink>}
           <PostLink post={post} />
+          {tailors && <JobCv post={post} />}
         </div>
-        {tailors && <JobCv post={post} />}
-        <PostText post={post} />
       </Card>
     );
   }
+  const sent = post.sent_at && (
+    <Badge look="good" icon="check">
+      {t("post.sent", { date: date(post.sent_at) })}
+    </Badge>
+  );
   return (
-    <Card title={<Title post={post} />}>
+    <Card {...heading} aside={sent}>
       {list === "queued" && (
         <Notice>{t(post.reason === "daily limit" ? "result.queued_limit" : "result.queued")}</Notice>
       )}
-      <Line label="post.to" value={post.to} />
-      {post.sent_at && <Line label="post.sent" value={date(post.sent_at)} />}
-      <Line label="post.subject" value={post.subject} />
-      <Quote text={post.body} />
-      <p className="text-sm text-muted">{t("post.signature")}</p>
+      <Facts>
+        <Fact label="post.to" value={post.to} />
+        <Fact label="post.subject" value={post.subject} />
+      </Facts>
+      <div className="space-y-2">
+        <Quote text={post.body} />
+        <p className="text-sm text-muted">{t("post.signature")}</p>
+      </div>
       {list === "applied" && post.cv && (
         <div className="flex flex-wrap items-center gap-3">
           <ButtonLink look="plain" download href={cvAddress(post)}>
@@ -186,6 +219,7 @@ function PostCard({ post, list, tailors }: PostCardProps) {
 
 function DraftCard({ post, onDecision }: { post: Post; onDecision: () => void }) {
   const { t, date, fromCode } = useLanguage();
+  const heading = useHeading(post);
   const [subject, setSubject] = useState(post.subject);
   const [body, setBody] = useState(post.body);
   const [sendsOriginal, setSendsOriginal] = useState(false);
@@ -207,17 +241,23 @@ function DraftCard({ post, onDecision }: { post: Post; onDecision: () => void })
 
   if (decision) {
     return (
-      <Card title={<Title post={post} />}>
+      <Card {...heading}>
         <Result decision={decision} />
       </Card>
     );
   }
+  const expires = post.expires_at && (
+    <Badge look="warning" icon="clock">
+      {t("post.expires", { date: date(post.expires_at) })}
+    </Badge>
+  );
   return (
-    <Card title={<Title post={post} />}>
-      <Line label="post.to" value={post.to} />
-      {post.reason && <Line label="post.reason" value={post.reason} />}
+    <Card {...heading} aside={expires}>
+      <Facts>
+        <Fact label="post.to" value={post.to} />
+        {post.reason && <Fact label="post.reason" value={post.reason} />}
+      </Facts>
       <PostText post={post} />
-      <PostLink post={post} />
       <Field label={t("post.subject")} value={subject} onChange={(e) => setSubject(e.target.value)} disabled={busy} />
       <Field
         multiline
@@ -227,16 +267,9 @@ function DraftCard({ post, onDecision }: { post: Post; onDecision: () => void })
         onChange={(e) => setBody(e.target.value)}
         disabled={busy}
       />
-      {post.cv && (
-        <div className="space-y-3">
-          {post.cv !== "tailored" && <Notice>{t("post.no_tailored_cv")}</Notice>}
-          <ButtonLink look="plain" href={cvAddress(post)}>
-            {t("post.view_cv")}
-          </ButtonLink>
-          {post.cv === "tailored" && (
-            <Check label={t("post.original_cv")} checked={sendsOriginal} onChange={setSendsOriginal} />
-          )}
-        </div>
+      {post.cv && post.cv !== "tailored" && <Notice>{t("post.no_tailored_cv")}</Notice>}
+      {post.cv === "tailored" && (
+        <Check label={t("post.original_cv")} checked={sendsOriginal} onChange={setSendsOriginal} />
       )}
       {error?.code === "guard" ? (
         <Notice look="bad">
@@ -250,16 +283,21 @@ function DraftCard({ post, onDecision }: { post: Post; onDecision: () => void })
       ) : (
         <ErrorNote error={error} />
       )}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 border-t border-line pt-5">
         <Button onClick={approve} disabled={busy}>
           {t(busy ? "action.working" : "action.approve")}
         </Button>
         <Button look="danger" onClick={reject} disabled={busy}>
           {t("action.reject")}
         </Button>
-        {post.expires_at && (
-          <span className="text-sm text-muted">{t("post.expires", { date: date(post.expires_at) })}</span>
-        )}
+        <div className="flex flex-wrap gap-3 sm:ms-auto">
+          {post.cv && (
+            <ButtonLink look="plain" href={cvAddress(post)}>
+              {t("post.view_cv")}
+            </ButtonLink>
+          )}
+          <PostLink post={post} />
+        </div>
       </div>
     </Card>
   );
