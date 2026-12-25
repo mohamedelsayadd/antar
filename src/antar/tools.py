@@ -20,6 +20,7 @@ from antar.config import Config
 
 MAX_CV_CHARS = 12_000
 MAX_TAILOR_SECONDS = 600  # in one run; later emails get the original CV
+RUN_LIMIT = 1_800  # seconds
 SEARCH_HELP = (
     "Search LinkedIn posts from the last 24 hours. `queries` are numbers from the QUERIES list; pass all of them in "
     "one call. Returns the candidate's profile and only new posts, or says there are none."
@@ -109,6 +110,7 @@ class Toolbox:
         self.batch: list[str] = []
         self.warnings: list[str] = []
         self.cvs: Counter[str] = Counter()  # tailored CVs and fallbacks
+        self._deadline = time.monotonic() + RUN_LIMIT
         self._tailor_seconds = 0.0
         self._rewrites: set[str] = set()
         self._lock = threading.Lock()  # the model may call tools in parallel
@@ -118,6 +120,8 @@ class Toolbox:
             @functools.wraps(function)
             def one_at_a_time(*args: object, **kwargs: object) -> str:
                 with self._lock:
+                    if self.out_of_time():
+                        return "Refused: the time of this run is over."
                     return function(*args, **kwargs)
 
             return StructuredTool.from_function(one_at_a_time, description=description)
@@ -127,6 +131,9 @@ class Toolbox:
 
     # Progress
 
+    def out_of_time(self, needed: float = 0) -> bool:
+        return time.monotonic() + needed > self._deadline
+
     def unsearched(self) -> list[int]:
         return [number for number in range(len(self.cfg.queries)) if number not in self.searched]
 
@@ -135,6 +142,8 @@ class Toolbox:
             return [key for key in self.batch if db.get_post(conn, key)["status"] == "new"]
 
     def is_done(self) -> bool:
+        if self.out_of_time():
+            return True
         search_finished = not self.searching or self.search_stopped or not self.unsearched()
         return search_finished and not self.open_posts()
 
@@ -211,20 +220,26 @@ class Toolbox:
 
     def _search_all(self, context: linkedin.BrowserContext, todo: list[int]) -> None:
         """Take queries from `todo` until it is empty, the search must stop, or the browser closes."""
-        if not linkedin.is_signed_in(context):
-            self._session_expired("no sign-in cookie")
-            return
-        page = context.new_page()
+        with linkedin.time_limit(context, linkedin.START_LIMIT, "Opening a page"):
+            if not linkedin.is_signed_in(context):
+                self._session_expired("no sign-in cookie")
+                return
+            page = context.new_page()
         while todo:
+            pause = random.uniform(*self.cfg.query_sleep_seconds) if self.searched else 0
+            if self.out_of_time(pause + linkedin.QUERY_LIMIT):
+                self.search_stopped = True
+                self.warnings.append("There was no time left for every query, so Antar stopped searching in this run.")
+                return
             number = todo.pop(0)
-            if self.searched:
-                pause = random.uniform(*self.cfg.query_sleep_seconds)
+            if pause:
                 logger.info("Waiting %.1f s before the next query", pause)
                 time.sleep(pause)
             self.searched.add(number)
             query = self.cfg.queries[number]
             try:
-                text, urns, slugs = linkedin.search_posts(page, query, self.cfg.max_pages)
+                with linkedin.time_limit(page, linkedin.QUERY_LIMIT, f"Query {number}"):
+                    text, urns, slugs = linkedin.search_posts(page, query, self.cfg.max_pages)
             except linkedin.SessionExpired as e:
                 self._session_expired(str(e))
                 return
@@ -234,7 +249,7 @@ class Toolbox:
             except Exception as e:  # one failed query must not end the run
                 logger.exception("Query %d failed", number)
                 self.warnings.append(f"Query failed ({type(e).__name__}): {query}")
-                if page.is_closed():
+                if isinstance(e, linkedin.TimedOut) or page.is_closed():
                     self._page_closed()
                     return
                 continue

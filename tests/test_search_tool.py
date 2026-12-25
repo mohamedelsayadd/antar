@@ -1,4 +1,5 @@
 import json
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 
@@ -93,6 +94,26 @@ def test_a_browser_that_closes_twice_stops_the_search(box, site):
     assert "Do not search again" in search(box, 0, 1, 2)
     assert site.opened == len(site.searched) == 2 and box.is_done()
     assert "The browser closed twice" in box.warnings[-1]
+
+
+def test_a_query_that_hangs_costs_only_itself(box, site, monkeypatch):
+    monkeypatch.setattr(tools.random, "shuffle", lambda items: None)
+    site.results[Q[0]] = linkedin.TimedOut("Query 0 took longer than 180 s")
+    site.results[Q[1]] = [("Mona", "AI Engineer in Cairo")]
+    assert len(posts_in(search(box, 0, 1, 2))) == 1
+    assert site.opened == 2 and [query for query, _ in site.searched] == Q and "TimedOut" in box.warnings[0]
+
+
+def test_two_queries_that_hang_stop_the_search(box, site):
+    site.results = dict.fromkeys(Q, linkedin.TimedOut("slow"))
+    assert "Do not search again" in search(box, 0, 1, 2)
+    assert len(site.searched) == 2
+
+
+def test_no_query_starts_that_could_pass_the_end_of_the_run(box, site):
+    box._deadline = time.monotonic() + linkedin.QUERY_LIMIT - 1
+    assert "Do not search again" in search(box, 0, 1, 2)
+    assert site.searched == [] and "no time left" in box.warnings[0]
 
 
 def test_a_post_gets_its_own_permalink(box, site):
