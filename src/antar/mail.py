@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from email.headerregistry import Address
 from email.message import EmailMessage
 
-from antar import config, db
+from antar import config, db, posts
 from antar.config import Config, UserError
 
 HOST = "smtp.gmail.com"
@@ -122,12 +122,13 @@ def report(conn: sqlite3.Connection, now: datetime) -> str:
     def job(row: sqlite3.Row) -> str:
         return " at ".join(filter(None, [row["role"], row["company"]])) or f"Post by {row['author']}"
 
-    def link(row: sqlite3.Row) -> str:
-        return row["link"] or f'no direct link: search LinkedIn for "{" ".join(row["body"].split())[:80]}"'
+    def links(row: sqlite3.Row) -> str:
+        apply = f"\n    Apply: {row['apply_url']}" if row["apply_url"] else ""
+        return f"{apply}\n    Post: {row['link'] or posts.search_link(row['author'], row['body'])}"
 
     sections = [
         ("Applied", [f"{job(r)} -> {r['recipient']}" for r in by_status.get("applied", [])]),
-        ("Apply yourself", [f"{job(r)} ({r['reason']})\n    {link(r)}" for r in by_status.get("link", [])]),
+        ("Apply yourself", [f"{job(r)} ({r['reason']}){links(r)}" for r in by_status.get("link", [])]),
         ("Waiting to be sent", [
             f"{job(r)} -> {r['to_email']}" for r in by_status.get("pending", []) if r["approval"] != "waiting"]),
         ("Please check: may not have arrived", [

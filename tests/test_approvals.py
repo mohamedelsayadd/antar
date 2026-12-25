@@ -94,19 +94,20 @@ def test_emails_queued_before_asking_was_turned_on_need_approval(cfg, site, smtp
     assert smtp.sent == [] and row("q")["approval"] == "waiting"
 
 
-def test_an_old_database_gets_the_column(home):
+@pytest.mark.parametrize("missing", [["approval", "apply_url"], ["apply_url"]])  # before v0.3, v0.3
+def test_an_old_database_gets_the_columns(home, missing):
     config.ensure_home()
     old = sqlite3.connect(home / "antar.db")
-    old.executescript(
-        db.SCHEMA.replace("  sent_at    TEXT,", "  sent_at    TEXT").replace("  approval ", "  -- approval ")
-    )
+    old.executescript(db.SCHEMA)
+    for name in missing:
+        old.execute(f"ALTER TABLE posts DROP COLUMN {name}")
     old.execute(
         "INSERT INTO posts (key, status, author, body, query, found_at, updated_at)"
         " VALUES ('k', 'pending', 'a', 'b', 'q', '1', '1')"
     )
     old.commit()
     old.close()
-    assert row("k")["approval"] == ""
+    assert (row("k")["approval"], row("k")["apply_url"]) == ("", "")
 
 
 # Decisions
@@ -188,10 +189,12 @@ def test_gmail_problems(cfg, site, drafts, use_smtp, use_openai):
 def test_pages_are_newest_first(cfg, home):
     with db.connect() as conn:
         for n in range(25):
-            db.add_post(conn, post(f"k{n}", link="https://www.linkedin.com/posts/x"), "link")
+            db.add_post(conn, post(f"k{n}", link="https://www.linkedin.com/posts/x" if n else ""), "link")
     first, second = approvals.page(cfg, "link", 1), approvals.page(cfg, "link", 2)
     assert first["total"] == 25 and len(first["items"]) == 20 and first["items"][0]["key"] == "k24"
     assert [item["key"] for item in second["items"]] == ["k4", "k3", "k2", "k1", "k0"]
+    assert second["items"][0]["link"] == "https://www.linkedin.com/posts/x"
+    assert second["items"][-1]["link"].startswith("https://www.linkedin.com/search/results/content/?")
 
 
 # Report, status and notes

@@ -4,21 +4,24 @@ import { useLanguage } from "./i18n";
 
 const INPUT = "mt-1 w-full rounded-lg border bg-white px-3 py-2 disabled:bg-slate-100";
 
-export function Button({
-  look = "primary",
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { look?: "primary" | "plain" | "danger" }) {
-  const looks = {
-    primary: "bg-brand text-white hover:bg-brand/90",
-    plain: "border border-slate-300 bg-white hover:bg-slate-50",
-    danger: "border border-red-300 bg-white text-red-700 hover:bg-red-50",
-  };
+const BUTTON = "rounded-lg px-4 py-2 font-medium disabled:opacity-50";
+const LOOKS = {
+  primary: "bg-brand text-white hover:bg-brand/90",
+  plain: "border border-slate-300 bg-white hover:bg-slate-50",
+  danger: "border border-red-300 bg-white text-red-700 hover:bg-red-50",
+};
+type Look = keyof typeof LOOKS;
+
+export function Button({ look = "primary", ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { look?: Look }) {
+  return <button type="button" className={`${BUTTON} ${LOOKS[look]}`} {...props} />;
+}
+
+/** Opens a web address in a new tab. */
+export function ButtonLink({ look = "primary", href, children }: { look?: Look; href: string; children: ReactNode }) {
   return (
-    <button
-      type="button"
-      className={`rounded-lg px-4 py-2 font-medium disabled:opacity-50 ${looks[look]}`}
-      {...props}
-    />
+    <a href={href} target="_blank" rel="noopener noreferrer" className={`inline-block ${BUTTON} ${LOOKS[look]}`}>
+      {children}
+    </a>
   );
 }
 

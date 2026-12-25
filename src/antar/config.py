@@ -87,7 +87,6 @@ class Config:
     agent_max_calls: int = 12
     llm_provider: str = "chatgpt"
     llm_model: str = ""
-    headless: bool = False
     accepted_risks: bool = False
     ask_before_applying: bool = False  # new installs ask, see load(); configs from before this key stay automatic
     notes: str = ""  # guidance for the agent, never a hard limit
@@ -156,6 +155,7 @@ def load() -> Config:
         data = json.loads(path.read_text(encoding="utf-8"))
     except ValueError as e:
         raise ConfigError(f"{path} is not valid JSON: {e}") from e
+    data.pop("headless", None)  # removed in v0.3.2: searches are always hidden
     known = {f.name for f in fields(Config)}
     if unknown := sorted(set(data) - known):
         logger.warning("Ignoring unknown config keys: %s", ", ".join(unknown))

@@ -58,11 +58,12 @@ test.each([
 
 test("applied and apply-yourself lists", async () => {
   const applied = { ...POST, approval: "approved", sent_at: "2026-12-24T10:00:00+00:00", body: "The sent email" };
-  const link = { ...POST, reason: "no decision" };
+  const link = { ...POST, reason: "Remote. Apply through their form.", apply_url: "https://lnkd.in/ecJw-pGR" };
+  const unsafe = { ...POST, key: "k2", reason: "no decision", link: "javascript:alert(1)", apply_url: "javascript:alert(1)" };
   fakeApi({
     ...waiting,
     "GET /posts?list=applied&page=1": { items: [applied], total: 1 },
-    "GET /posts?list=link&page=1": { items: [link, { ...link, key: "k2", link: "javascript:alert(1)" }], total: 45 },
+    "GET /posts?list=link&page=1": { items: [link, unsafe], total: 45 },
     "GET /posts?list=link&page=2": { items: [], total: 45 },
   });
   open();
@@ -71,10 +72,14 @@ test("applied and apply-yourself lists", async () => {
   expect(screen.queryByRole("textbox")).toBeNull();
 
   await userEvent.click(screen.getByRole("tab", { name: "Apply yourself" }));
-  const links = await screen.findAllByRole("link", { name: "Open the post on LinkedIn" });
-  expect(links).toHaveLength(1); // the second address is not LinkedIn
-  expect(links[0].getAttribute("target")).toBe("_blank");
-  expect(screen.getAllByText("Antar could not decide")).toHaveLength(2);
+  const apply = await screen.findByRole("link", { name: "Apply here" }); // only one: the second address is not a web page
+  expect(apply.getAttribute("href")).toBe("https://lnkd.in/ecJw-pGR");
+  expect(apply.getAttribute("target")).toBe("_blank");
+  expect(screen.getByRole("link", { name: "Open post" }).getAttribute("href")).toBe(POST.link);
+  expect(screen.getAllByText("AI Engineer @ Nile Labs")).toHaveLength(2);
+  expect(screen.getByText("Remote. Apply through their form.")).toBeTruthy();
+  expect(screen.getByText("Antar could not decide")).toBeTruthy();
+  expect(screen.getAllByText(POST.text)[0].closest("details")?.open).toBe(false);
   await userEvent.click(screen.getByRole("button", { name: "Next" }));
   expect(await screen.findByText("Page 2 of 3")).toBeTruthy();
 });

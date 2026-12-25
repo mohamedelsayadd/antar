@@ -334,7 +334,6 @@ def settings_step(cfg: Config) -> None:
     answer = ask("Active hours", shown, hours)
     cfg.active_hours = cfg.active_hours if answer == shown else answer
     cfg.report_time = ask("Time of the daily report", cfg.report_time, clock)
-    cfg.headless = confirm("Hide the browser completely? LinkedIn may notice this more easily.", cfg.headless)
 
 
 def schedule_step(ask_first: bool) -> None:

@@ -1,3 +1,5 @@
+from urllib.parse import parse_qs, urlsplit
+
 import pytest
 
 from antar import config, posts
@@ -38,6 +40,20 @@ def test_link_needs_two_common_words():
     assert posts.match_link(post, ["someone_else-share-1-x", good]) == f"https://www.linkedin.com/posts/{good}"
     assert posts.match_link(post, ["mona-other-share-1-x"]) == ""
     assert posts.match_link(post, []) == ""
+
+
+def test_search_link_has_the_author_and_first_words():
+    link = posts.search_link("Mona Adel", 'Hiring "AI Engineer"\nin Cairo & remote, one two three four')
+    assert link.startswith("https://www.linkedin.com/search/results/content/?")
+    assert parse_qs(urlsplit(link).query)["keywords"] == ["Mona Adel Hiring AI Engineer in Cairo & remote, one"]
+
+
+@pytest.mark.parametrize("url,found", [
+    ("https://lnkd.in/ecJw-pGR", True), ("https://x.com/a_(b)", True), ("https://lnkd.in/ecJw", False),
+    ("https://evil.com", False), ("lnkd.in/ecJw-pGR", False), ("", False),
+])  # fmt: skip
+def test_only_complete_urls_of_the_post_count(url, found):
+    assert posts.has_url("Apply (https://lnkd.in/ecJw-pGR). More: https://x.com/a_(b)", url) is found
 
 
 @pytest.mark.parametrize(

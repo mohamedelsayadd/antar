@@ -1,10 +1,10 @@
 import { Field } from "../fields";
-import { type CardProps, Check, Columns, ConfigForm, NumberInput, TextInput, useConfigForm } from "../form";
+import { type CardProps, Columns, ConfigForm, NumberInput, TextInput, useConfigForm } from "../form";
 import { useLanguage } from "../i18n";
 
 export function Limits(props: CardProps) {
   const { t } = useLanguage();
-  const form = useConfigForm(["max_emails_per_day", "max_pages", "active_hours", "report_time", "headless"], props);
+  const form = useConfigForm(["max_emails_per_day", "max_pages", "active_hours", "report_time"], props);
   const [first, last] = form.values.active_hours!;
   const hour = (label: string, value: number, change: (hour: number) => number[]) => (
     <Field
@@ -26,11 +26,6 @@ export function Limits(props: CardProps) {
         {hour(t("limits.last_hour"), last, (value) => [first, value])}
         <TextInput form={form} name="report_time" type="time" />
       </Columns>
-      <Check
-        label={t("field.headless")}
-        checked={form.values.headless ?? false}
-        onChange={(headless) => form.set({ headless })}
-      />
     </ConfigForm>
   );
 }

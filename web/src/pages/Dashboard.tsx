@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Decision, type ListName, type Post } from "../api";
-import { Button, Card, ErrorNote, Field, Notice, useAction } from "../fields";
+import { Button, ButtonLink, Card, ErrorNote, Field, Notice, useAction } from "../fields";
 import { type Key, useLanguage } from "../i18n";
 
 const TABS: ListName[] = ["waiting", "applied", "link"];
@@ -78,7 +78,7 @@ export function Dashboard({ waiting, onDecision }: { waiting: number; onDecision
 function Title({ post }: { post: Post }) {
   const { t } = useLanguage();
   const parts = [post.role, post.company].filter(Boolean);
-  return <bdi>{parts.length ? parts.join(" · ") : t("post.by", { author: post.author })}</bdi>;
+  return <bdi>{parts.length ? parts.join(" @ ") : t("post.by", { author: post.author })}</bdi>;
 }
 
 function Line({ label, value }: { label: Key; value: string }) {
@@ -101,13 +101,23 @@ function Quote({ text }: { text: string }) {
 
 function PostLink({ post }: { post: Post }) {
   const { t } = useLanguage();
-  if (!post.link.startsWith("https://www.linkedin.com/")) {
-    return <Line label="post.no_link" value={post.text.split(/\s+/).join(" ").slice(0, 80)} />;
-  }
+  if (!post.link.startsWith("https://www.linkedin.com/")) return null;
   return (
-    <a href={post.link} target="_blank" rel="noopener noreferrer" className="font-medium text-brand underline">
+    <ButtonLink look="plain" href={post.link}>
       {t("post.open")}
-    </a>
+    </ButtonLink>
+  );
+}
+
+function PostText({ post }: { post: Post }) {
+  const { t } = useLanguage();
+  return (
+    <details>
+      <summary className="cursor-pointer font-medium">{t("post.text")}</summary>
+      <div className="mt-2">
+        <Quote text={post.text} />
+      </div>
+    </details>
   );
 }
 
@@ -116,8 +126,12 @@ function PostCard({ post, list }: { post: Post; list: "applied" | "link" | "queu
   if (list === "link") {
     return (
       <Card title={<Title post={post} />}>
-        {post.reason && <Line label="post.reason" value={fromCode("reason", post.reason) ?? post.reason} />}
-        <PostLink post={post} />
+        {post.reason && <p dir="auto">{fromCode("reason", post.reason) ?? post.reason}</p>}
+        <div className="flex flex-wrap gap-3">
+          {/^https?:\/\//i.test(post.apply_url) && <ButtonLink href={post.apply_url}>{t("post.apply")}</ButtonLink>}
+          <PostLink post={post} />
+        </div>
+        <PostText post={post} />
       </Card>
     );
   }
@@ -165,13 +179,8 @@ function DraftCard({ post, onDecision }: { post: Post; onDecision: () => void })
     <Card title={<Title post={post} />}>
       <Line label="post.to" value={post.to} />
       {post.reason && <Line label="post.reason" value={post.reason} />}
-      <details>
-        <summary className="cursor-pointer font-medium">{t("post.text")}</summary>
-        <div className="mt-2 space-y-2">
-          <Quote text={post.text} />
-          <PostLink post={post} />
-        </div>
-      </details>
+      <PostText post={post} />
+      <PostLink post={post} />
       <Field label={t("post.subject")} value={subject} onChange={(e) => setSubject(e.target.value)} disabled={busy} />
       <Field
         multiline

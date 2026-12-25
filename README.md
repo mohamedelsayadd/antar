@@ -94,7 +94,6 @@ You can switch to **automatic applying** in Settings. Emails that already wait s
 | `agent_batch_size` | 15 | Posts per AI conversation |
 | `agent_max_calls` | 12 | Most AI calls per conversation |
 | `llm_provider`, `llm_model` | `"chatgpt"`, first listed | Change with `antar setup llm` |
-| `headless` | `false` | `true` hides the browser; by default it starts minimised |
 
 Raising `max_queries`, `max_pages` or the number of runs raises the risk for your LinkedIn account.
 

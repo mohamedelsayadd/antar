@@ -118,5 +118,21 @@ def test_record_decisions(box):
     assert box.open_posts() == ["p2", "p3", "same"] and not box.is_done()
 
 
+def test_an_apply_url_must_be_in_the_post(box):
+    url = "https://lnkd.in/ecJw-pGR"
+    with db.connect() as conn:
+        for key in ("p0", "p1"):
+            db.update_post(conn, key, body=f"AI Engineer. Apply: {url}.")
+    record = next(t for t in box.tools() if t.name == "record_decisions")
+    decision = {"decision": "link", "reason": "Fits. Apply through their form."}
+    record.invoke({"decisions": [
+        {**decision, "post_id": "p0", "apply_url": url},
+        {**decision, "post_id": "p1", "apply_url": "https://evil.com/form"},
+        {**decision, "post_id": "p2"},
+    ]})  # fmt: skip
+    assert [row(key)["apply_url"] for key in ("p0", "p1", "p2")] == [url, "", ""]
+    assert row("p1")["status"] == "link"
+
+
 def test_no_search_tool_without_a_search(box):
     assert [t.name for t in box.tools()] == ["record_decisions", "send_email"]

@@ -1,3 +1,4 @@
+import json
 import logging
 import os
 import subprocess
@@ -12,7 +13,7 @@ def test_defaults_match_the_requirements():
     cfg = config.Config()
     assert (cfg.max_queries, cfg.max_pages, cfg.max_emails_per_day) == (5, 2, 15)
     assert (cfg.active_hours, cfg.jitter_minutes, cfg.cooldown_hours, cfg.report_time) == ([8, 23], 10, 24, "23:30")
-    assert cfg.headless is False and cfg.llm_provider == "chatgpt"
+    assert cfg.llm_provider == "chatgpt"
 
 
 def test_round_trip_and_complete_config_has_no_problems(cfg):
@@ -46,6 +47,12 @@ def test_broken_json_gives_a_clear_error(home):
     config.write_private("config.json", "{nope")
     with pytest.raises(config.ConfigError, match="not valid JSON"):
         config.load()
+
+
+def test_a_removed_setting_is_ignored(cfg, home):
+    data = json.loads((home / "config.json").read_text())
+    config.write_private("config.json", json.dumps({**data, "headless": False}))
+    assert config.load() == cfg
 
 
 def test_secrets_merge(home):
