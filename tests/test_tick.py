@@ -54,6 +54,29 @@ def test_report_due(cfg, cairo):
     assert not due(datetime(2026, 10, 29, 23, 31), datetime(2026, 10, 30, 9, 0))
 
 
+@pytest.mark.parametrize(
+    "now,last_run,expected",
+    [
+        (at(10, 20), at(9, 5), at(10, 20)),
+        (at(10, 20), at(10, 5), at(11)),
+        (at(5, 0), at(23, 5, day=23), at(8)),
+        (at(23, 30), at(23, 5), at(8, day=25)),
+        (at(23, 30), None, at(23, 30)),
+        # The clock goes back at midnight after 29 October 2026, so there is a second 23:00.
+        (datetime(2026, 10, 29, 23, 30, tzinfo=timezone(timedelta(hours=3))),
+         datetime(2026, 10, 29, 23, 5, tzinfo=timezone(timedelta(hours=3))),
+         datetime(2026, 10, 29, 23, tzinfo=LOCAL)),
+    ],
+)  # fmt: skip
+def test_next_run(cfg, cairo, now, last_run, expected):
+    assert schedule.next_run(cfg, db.iso(last_run) if last_run else "", now) == expected
+
+
+def test_next_run_once_a_day(cfg, cairo):
+    cfg.active_hours = [9, 9]
+    assert schedule.next_run(cfg, db.iso(at(9, 5)), at(9, 30)) == at(9, day=25)
+
+
 @pytest.fixture
 def clock(cairo, monkeypatch):
     """A fake clock that time.sleep moves forward."""

@@ -3,8 +3,10 @@ import os
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 
 import pytest
+from fakes import call
 from fastapi.testclient import TestClient
 from test_db import post
 from test_wizard import CV_TEXT, pdf
@@ -172,6 +174,61 @@ def test_unexpected_errors_show_no_details(client, monkeypatch):
     monkeypatch.setattr(approvals, "page", lambda *args: 1 / 0)
     response = client.get("/api/posts?list=link")
     assert (response.status_code, response.json()) == (500, {"code": "failed", "value": ""})
+
+
+# Status and runs
+
+
+def test_status(client, cfg, monkeypatch):
+    assert client.get("/api/status").json() == {
+        "running": False, "last_run": "", "last_result": None, "next_run": "", "schedule": False, "cooldown_until": "",
+    }  # fmt: skip
+    monkeypatch.setattr(schedule, "is_on", lambda: True)
+    cfg.active_hours = [0, 23]
+    config.save(cfg)
+    assert client.get("/api/status").json()["next_run"]
+    (config.HOME / "cv.txt").unlink()
+    assert client.get("/api/status").json()["next_run"] == ""
+
+
+def test_run_now_ignores_the_hours_but_not_the_limits(client, cfg, site, use_smtp, use_openai, monkeypatch):
+    smtp = use_smtp()
+    pause = time.sleep
+    monkeypatch.setattr(time, "sleep", lambda seconds: pause(seconds) if seconds < 1 else pytest.fail("a delay"))
+    now = datetime.now().hour
+    cfg.active_hours = [(now + 2) % 24] * 2
+    cfg.max_emails_per_day, cfg.jitter_minutes = 0, 10
+    config.save(cfg)
+    with db.connect() as conn:
+        db.add_post(conn, post("k1"), "pending")
+        db.update_post(conn, "k1", approval="approved", to_email="hr@x.com", subject="S", email_body=BODY)
+    use_openai([call("search_linkedin", queries=[0, 1, 2])])
+    assert client.post("/api/run").status_code == 202
+    assert finished(client)["state"] == "done"
+    assert len(site.searched) == 3 and not smtp.sent
+    status = client.get("/api/status").json()
+    assert status["last_run"] and status["last_result"]["warnings"] == 0 and not status["running"]
+
+
+def test_run_now_says_why_it_cannot_run(client, cfg, site, use_smtp):
+    use_smtp()
+    with config.lock():
+        client.post("/api/run")
+        assert finished(client)["error"]["code"] == "busy"
+    with db.connect() as conn:
+        db.set_state(conn, "llm", "expired")
+    client.post("/api/run")
+    assert finished(client)["error"]["code"] == "llm_expired"
+    config.save(config.Config())
+    client.post("/api/run")
+    assert finished(client)["error"]["code"] == "not_ready"
+
+
+def test_status_shows_a_run_that_is_going_on(app, client, cfg):
+    app.state.session.task = ui.Task("run")
+    assert client.get("/api/status").json()["running"]
+    app.state.session.task = ui.Task("linkedin")
+    assert not client.get("/api/status").json()["running"]
 
 
 # CV

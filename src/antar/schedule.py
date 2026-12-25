@@ -7,7 +7,7 @@ import random
 import subprocess
 import sys
 import time
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from antar import config, db, mail
@@ -139,6 +139,13 @@ def run_due(cfg: Config, last_run: str, now: datetime) -> bool:
     first, last = cfg.active_hours
     hour_start = now.replace(minute=0, second=0, microsecond=0)
     return first <= now.hour <= last and last_run < db.iso(hour_start)
+
+
+def next_run(cfg: Config, last_run: str, now: datetime) -> datetime | None:
+    """When a run is due next. It starts up to a quarter of an hour and the random delay later."""
+    hour_start = now.replace(minute=0, second=0, microsecond=0).astimezone(UTC)
+    later = ((hour_start + timedelta(hours=hours)).astimezone() for hours in range(1, 26))  # 25 if the clock changes
+    return next((moment for moment in (now, *later) if run_due(cfg, last_run, moment)), None)
 
 
 def report_due(cfg: Config, last_report: str, now: datetime) -> bool:

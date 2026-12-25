@@ -11,6 +11,7 @@ import webbrowser
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
+from datetime import datetime
 from importlib.metadata import version
 from importlib.resources import files
 from pathlib import Path
@@ -22,7 +23,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from antar import approvals, chatgpt, claude, config, db, mail, prefill, schedule, steps, tailor
+from antar import approvals, chatgpt, claude, config, db, job, mail, prefill, schedule, steps, tailor
 from antar.config import UserError
 
 HEADERS = {
@@ -145,6 +146,37 @@ def state() -> dict[str, Any]:
         "schedule": schedule.is_on(),
         "waiting": waiting,
     }
+
+
+@api.get("/status")
+def status(session: CurrentSession) -> dict[str, Any]:
+    """Asked by every open page each minute, which also keeps the background server alive."""
+    cfg = config.load()
+    with db.connect() as conn:
+        last_run, result, cooldown = (
+            db.get_state(conn, key) for key in ("last_run", "last_run_result", "cooldown_until")
+        )
+    is_on = schedule.is_on()
+    due = schedule.next_run(cfg, last_run, datetime.now().astimezone()) if is_on and not config.errors(cfg) else None
+    return {
+        "running": session.is_working() and session.task.name == "run",
+        "last_run": last_run,
+        "last_result": json.loads(result) if result else None,
+        "next_run": db.iso(due) if due else "",
+        "schedule": is_on,
+        "cooldown_until": cooldown,
+    }
+
+
+@api.post("/run", status_code=202)
+def run_now(session: CurrentSession) -> Task:
+    """Active hours and the random delay belong to the schedule; every limit is checked by the run itself."""
+
+    def work(task: Task) -> dict:
+        job.run(config.load())
+        return {}
+
+    return session.start("run", work)
 
 
 @api.get("/task")
