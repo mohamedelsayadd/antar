@@ -45,9 +45,13 @@ def _list(text: str) -> list[str]:
     return [part.strip() for part in text.split(",") if part.strip()]
 
 
+def _shown(value: object) -> str:
+    return ", ".join(value) if isinstance(value, list) else "" if value is None else f"{value}"
+
+
 def ask(question: str, current: object = "", check: Callable = str, optional: bool = False) -> object:
     """Enter keeps the current value; '-' clears an optional one."""
-    shown = ", ".join(current) if isinstance(current, list) else "" if current is None else f"{current}"
+    shown = _shown(current)
     hint = f" [{shown}]" if shown else " (optional)" if optional else ""
     while True:
         answer = input(f"{question}{hint}: ").strip()
@@ -133,11 +137,12 @@ def login_linkedin() -> None:
 
 def setup(cfg: Config, step: str | None) -> None:
     """All steps, or one. Each step is saved, so an interrupted setup can continue."""
+    is_new = bool(config.problems(cfg))
     accept_risks(cfg)
     if step:
         {
             "profile": lambda: profile_step(cfg),
-            "cv": lambda: cv_step(cfg, full=True),
+            "cv": lambda: cv_step(cfg),
             "llm": lambda: login_llm(cfg, choose_provider(cfg), choose_model=True),
             "search": lambda: search_step(cfg, full=True),
             "gmail": lambda: gmail_step(cfg),
@@ -149,23 +154,24 @@ def setup(cfg: Config, step: str | None) -> None:
         return
 
     full = choose("Which setup?", ["Quick Setup", "Full Setup"], "Quick Setup") == "Full Setup"
-    old_country = cfg.country
-    ask_fields(cfg, REQUIRED_FIELDS)
-    if cfg.countries == [old_country]:
-        cfg.countries = [cfg.country]
-    config.save(cfg)
-    has_cv = (config.HOME / "cv.txt").exists()
-    if not (has_cv and confirm("Keep the CV you gave before?")):
-        read_cv()
-    has_own_queries = steps.has_own_queries(cfg)
-    cfg.job_titles = ask("Job titles you want, separated by commas", cfg.job_titles, _list)
-    config.save(cfg)
     with db.connect() as conn:
         llm_works = db.get_state(conn, "llm") == "ok"
         linkedin_works = db.get_state(conn, "linkedin") == "ok"
     if not (llm_works and confirm(f"Keep using {cfg.llm_provider} ({cfg.llm_model})?")):
         login_llm(cfg, choose_provider(cfg), choose_model=full)
-    prefill_step(cfg, full)
+    has_cv = (config.HOME / "cv.txt").exists()
+    keeps_cv = has_cv and confirm("Keep the CV you gave before?")
+    if not keeps_cv:
+        read_cv()
+    old_country, has_own_queries = cfg.country, steps.has_own_queries(cfg)
+    if is_new and (not keeps_cv or cfg.years_experience is None):
+        prefill_step(cfg)
+    ask_fields(cfg, REQUIRED_FIELDS)
+    if cfg.countries == [old_country]:
+        cfg.countries = [cfg.country]
+    cfg.job_titles = ask("Job titles you want, separated by commas", cfg.job_titles, _list)
+    config.save(cfg)
+    details_step(cfg, full)
     config.save(cfg)
     search_step(cfg, full, has_own_queries)
     config.save(cfg)
@@ -214,30 +220,47 @@ def read_cv() -> None:
     ask("Path of your CV (PDF)", check=save)
 
 
-def cv_step(cfg: Config, full: bool) -> None:
+def cv_step(cfg: Config) -> None:
+    """Only replaces the file: the profile is filled from the CV once, during the first setup."""
     read_cv()
-    prefill_step(cfg, full)
+    _warn_private({})
 
 
-def prefill_step(cfg: Config, full: bool) -> None:
-    """Fill the profile from the CV and let the user correct it."""
+def prefill_step(cfg: Config) -> None:
+    """Fill the empty fields from the CV. The questions that follow show these values, so Enter accepts them."""
+    from antar import prefill
+
+    found = _read_with_ai(cfg)
+    if found is None and confirm("Try again?"):
+        found = _read_with_ai(cfg)
+    if found is None:
+        print("Please type your details instead.")
+        found = {}
+    if filled := prefill.fill(cfg, found):
+        print("Filled from your CV:")
+        for field, value in filled.items():
+            print(f"  {LABELS.get(field, 'Job titles')}: {_shown(value)}")
+    _warn_private(found)
+
+
+def _read_with_ai(cfg: Config) -> dict | None:
     from antar import prefill
 
     print("Reading your CV...")
-    cv = (config.HOME / "cv.txt").read_text(encoding="utf-8")
     try:
-        found = prefill.extract(cfg, cv)
+        return prefill.extract(cfg, _cv_text())
     except Exception as e:  # the profile can be typed instead
-        print(f"The CV could not be read automatically: {steps.llm_problem(e)[1]}")
-        found = {}
-    prefill.fill(cfg, found)
-    if full:
-        ask_fields(cfg, prefill.FIELDS)
-    else:
-        _review(cfg, [field for field in prefill.FIELDS if getattr(cfg, field) not in ("", None)])
-        if cfg.years_experience is None:
-            ask_fields(cfg, ("years_experience",))
-    if private := steps.private_in_cv(found, cv):
+        reason = e if isinstance(e, UserError) else steps.llm_problem(e)[1]
+        print(f"The CV could not be read automatically: {reason}")
+        return None
+
+
+def _cv_text() -> str:
+    return (config.HOME / "cv.txt").read_text(encoding="utf-8")
+
+
+def _warn_private(found: dict) -> None:
+    if private := steps.private_in_cv(found, _cv_text()):
         names = ", ".join(field.replace("_", " ") for field in private)
         print(
             f"Note: your CV seems to show: {names}. Every employer will see it, because the file is attached "
@@ -245,9 +268,20 @@ def prefill_step(cfg: Config, full: bool) -> None:
         )
 
 
+def details_step(cfg: Config, full: bool) -> None:
+    from antar import prefill
+
+    if full:
+        ask_fields(cfg, prefill.DETAILS)
+        return
+    _review(cfg, [field for field in prefill.DETAILS if getattr(cfg, field) not in ("", None)])
+    if cfg.years_experience is None:
+        ask_fields(cfg, ("years_experience",))
+
+
 def _review(cfg: Config, fields: list[str]) -> None:
     while fields:
-        print("From your CV:")
+        print("Your details:")
         for number, field in enumerate(fields, 1):
             note = "  (estimated, please check)" if field == "years_experience" else ""
             print(f"  {number}. {LABELS[field]}: {getattr(cfg, field)}{note}")

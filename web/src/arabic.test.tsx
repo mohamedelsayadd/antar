@@ -70,22 +70,46 @@ test("settings have no English text", async () => {
 test("setup steps have no English text", async () => {
   const steps = [
     { missing: ["accepted_risks"] },
-    { missing: ["cv"] },
     { llm: "" },
-    { missing: ["years_experience"] },
+    { missing: ["cv"] },
+    { missing: ["name"] },
+    null, // the details have their own test
     { missing: ["queries"] },
     { gmail: { address: "", saved: false } },
     { linkedin: "" },
   ];
   for (const [index, change] of steps.entries()) {
+    if (!change) continue;
     fakeApi({
       "GET /state": { ...STATE, config: { ...CONFIG, queries: [] }, ...change },
       "GET /task": null,
-      "POST /cv/prefill": { name: "prefill", state: "running", link: "", result: {}, error: null },
     });
     open("ar");
-    await screen.findByText(ar["setup.step"].replace("{number}", `${index + 1}`).replace("{count}", "9"));
+    await screen.findByText(ar["setup.step"].replace("{number}", `${index + 1}`).replace("{count}", "10"));
     expect(untranslated(), `step ${index + 1}`).toEqual([]);
     cleanup();
   }
+});
+
+test("what the CV filled has no English text", async () => {
+  const state = { ...STATE, config: { ...CONFIG, name: "", years_experience: null }, missing: ["name", "years_experience"] };
+  const task = { name: "prefill", state: "running", link: "", result: {}, error: null };
+  const show = (change: object) => {
+    cleanup();
+    fakeApi({ "GET /state": state, "GET /task": { ...task, ...change }, "PATCH /config": state });
+    open("ar");
+  };
+  show({});
+  await screen.findByText(ar["cv.reading"]);
+  expect(untranslated()).toEqual([]);
+  show({ state: "failed", error: { code: "cv_not_read", value: "" } });
+  await screen.findByRole("button", { name: ar["cv.myself"] });
+  expect(untranslated()).toEqual([]);
+  show({ state: "done", result: { fields: { name: "سارة", major: "علوم" }, private: ["nationality"] } });
+  await screen.findByLabelText(ar["field.name"]);
+  await screen.findByText(ar["cv.check"]);
+  expect(untranslated()).toEqual([]);
+  await userEvent.click(screen.getByRole("button", { name: ar["action.continue"] }));
+  await screen.findByLabelText(ar["field.major"]);
+  expect(untranslated()).toEqual([]);
 });

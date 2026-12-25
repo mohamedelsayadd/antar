@@ -1,20 +1,23 @@
 import { type FormEvent, type ReactNode, useState } from "react";
-import { api, type Config, type State } from "./api";
-import { Button, Card, COLUMN, ErrorNote, Field, useAction } from "./fields";
+import { api, type Config, type Found, type State } from "./api";
+import { Button, Card, COLUMN, ErrorNote, Field, Notice, useAction } from "./fields";
 import { type Key, useLanguage } from "./i18n";
 import { useToast } from "./toast";
 
 /** Every setup card gets these. With onDone it is a setup step, without it a section of the settings page. */
-export type CardProps = { state: State; onState: (state: State) => void; onDone?: () => void };
+export type CardProps = { state: State; onState: (state: State) => void; onDone?: () => void; found?: Found };
 type Name = keyof Config;
 
 const isEmpty = (value: unknown) => value === "" || value === null || (Array.isArray(value) && value.length === 0);
 const isSame = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Edits some config fields and saves them together. */
-export function useConfigForm(names: readonly Name[], { state, onState, onDone }: CardProps) {
+/** Edits some config fields and saves them together. Empty ones start with what the CV says. */
+export function useConfigForm(names: readonly Name[], { state, onState, onDone, found }: CardProps) {
   const { t } = useLanguage();
-  const saved = Object.fromEntries(names.map((name) => [name, state.config[name]])) as Partial<Config>;
+  const fromCv = names.filter((name) => isEmpty(state.config[name]) && !isEmpty(found?.fields[name] ?? null));
+  const saved = Object.fromEntries(
+    names.map((name) => [name, (fromCv.includes(name) ? found!.fields : state.config)[name]]),
+  ) as Partial<Config>;
   const [values, setValues] = useState(saved);
   const toast = useToast();
   const { busy, error, run } = useAction();
@@ -47,7 +50,10 @@ export function useConfigForm(names: readonly Name[], { state, onState, onDone }
     return isEmpty(values[name]) ? t("invalid.empty") : t(INVALID[name] ?? "invalid.other");
   }
 
-  return { values, set, submit, problem, busy, error, isStep: !!onDone };
+  /** Until the user edits the field. */
+  const mark = (name: Name) => fromCv.includes(name) && isSame(values[name], saved[name]) && t("cv.check");
+
+  return { values, set, submit, problem, mark, filled: fromCv.length, busy, error, isStep: !!onDone };
 }
 
 const INVALID: Partial<Record<Name, Key>> = {
@@ -75,6 +81,7 @@ export function ConfigForm({
   return (
     <Card title={title}>
       <form noValidate onSubmit={form.submit} className={COLUMN}>
+        {form.filled > 0 && <Notice>{t("cv.filled", { count: form.filled })}</Notice>}
         {children}
         <ErrorNote error={form.error} />
         <Button type="submit" disabled={form.busy || disabled}>
@@ -99,6 +106,7 @@ export function TextInput({ form, name, type, hint }: InputProps & { type?: "dat
       type={type}
       label={t(`field.${name}` as Key)}
       hint={hint}
+      mark={form.mark(name)}
       error={form.problem(name)}
       value={form.values[name] as string}
       onChange={(e) => form.set({ [name]: e.target.value })}
@@ -115,6 +123,7 @@ export function NumberInput({ form, name, hint, step }: InputProps & { step?: st
       step={step}
       label={t(`field.${name}` as Key)}
       hint={hint}
+      mark={form.mark(name)}
       error={form.problem(name)}
       value={(form.values[name] as number | null) ?? ""}
       onChange={(e) => form.set({ [name]: e.target.value === "" ? null : Number(e.target.value) })}
@@ -138,6 +147,7 @@ export function ListInput({ form, name, hint, lines }: InputProps & { lines?: bo
       multiline={lines}
       label={t(`field.${name}` as Key)}
       hint={hint}
+      mark={form.mark(name)}
       error={form.problem(name)}
       value={shown}
       onChange={(e) => {

@@ -65,6 +65,9 @@ export type Stats = { days: Day[]; applied_week: number; waiting: number; link: 
 
 export type Update = { current: string; latest: string; available: boolean; failed: boolean };
 
+/** What the CV says about fields that were empty. Nothing is saved before the user confirms it. */
+export type Found = { fields: Partial<Config>; private: string[] };
+
 /** An object, so that tests can replace it. */
 export const page = { reload: () => window.location.reload() };
 

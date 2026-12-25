@@ -15,9 +15,19 @@ const EMPTY: State = {
   schedule: false,
 };
 
+const task = (name: string, result: object) => ({ name, state: "done", link: "", result, error: null });
+const FAILED = { name: "prefill", state: "failed", link: "", result: {}, error: { code: "llm_failed", value: "" } };
+const READ = task("prefill", {
+  fields: { name: "Sara Ali", job_titles: ["AI Engineer", "ML Engineer"], current_company: "Nile Labs", years_experience: 2 },
+  private: ["nationality"],
+});
+const NO_CV: Partial<State> = { config: { ...CONFIG, name: "", years_experience: null }, missing: ["cv", "name", "years_experience"] };
+const input = (label: string) => screen.findByLabelText(label) as Promise<HTMLInputElement>;
+const upload = async () =>
+  userEvent.upload(await screen.findByLabelText(/Choose your CV/), new File(["%PDF"], "cv.pdf", { type: "application/pdf" }));
+
 /** A small server: config changes are stored, and the steps succeed at once. */
-function server(state: State) {
-  const task = (name: string, result: object) => ({ name, state: "done", link: "", result, error: null });
+function server(state: State, own: Record<string, unknown> = {}) {
   const change = (changes: Partial<State>) => (state = { ...state, ...changes });
   const without = (...names: string[]) => state.missing.filter((name) => !names.includes(name));
   return fakeApi({
@@ -31,10 +41,7 @@ function server(state: State) {
       change({ llm: "ok", config: { ...state.config, llm_model: "gpt-a" }, missing: without("llm_model") });
       return task("chatgpt", { model: "gpt-a" });
     },
-    "POST /cv/prefill": task("prefill", {
-      fields: { current_company: "Nile Labs", years_experience: 2, grade: "" },
-      private: ["nationality"],
-    }),
+    "POST /cv/prefill": READ,
     "PUT /gmail": () => change({ gmail: { address: "sara@gmail.com", saved: true } }),
     "POST /gmail/test": { to: "sara@example.com" },
     "POST /linkedin": () => {
@@ -45,6 +52,7 @@ function server(state: State) {
       change({ schedule: true });
       return { on: true };
     },
+    ...own,
   });
 }
 
@@ -55,21 +63,28 @@ test("quick setup from the first page to Home", async () => {
   await userEvent.click(await screen.findByLabelText(/I understand and accept/));
   await click("Continue");
 
-  const file = new File(["%PDF"], "cv.pdf", { type: "application/pdf" });
-  expect(((await screen.findByRole("button", { name: "Continue" })) as HTMLButtonElement).disabled).toBe(true);
-  await userEvent.upload(screen.getByLabelText(/Choose your CV/), file);
-  await screen.findByText(/Your CV is saved/);
-  await userEvent.type(screen.getByLabelText("Full name"), "Sara Ali");
-  await userEvent.type(screen.getByLabelText("Job titles you want"), "AI Engineer، ML Engineer");
-  await click("Continue");
-  expect(saved()).toMatchObject({ name: "Sara Ali", job_titles: ["AI Engineer", "ML Engineer"] });
-
+  await screen.findByText("Step 2 of 10");
   await click("Sign in with ChatGPT");
   await screen.findByText(/Connected, and it answered/);
   await click("Continue");
 
-  // The CV is read without a click; only filled fields are shown, and nothing is saved before "Continue".
-  expect(((await screen.findByLabelText("Current company")) as HTMLInputElement).value).toBe("Nile Labs");
+  // The CV is read without a click, and nothing is saved before "Continue".
+  expect(((await screen.findByRole("button", { name: "Continue" })) as HTMLButtonElement).disabled).toBe(true);
+  await upload();
+  expect((await input("Full name")).value).toBe("Sara Ali");
+  screen.getByText("Step 4 of 10");
+  expect(calls.filter((c) => c.request === "POST /cv/prefill")).toHaveLength(1);
+  screen.getByText("Fields filled from your CV: 2. Please check them.");
+  expect(screen.getAllByText("From your CV, please check")).toHaveLength(2);
+  await userEvent.type(screen.getByLabelText("Job titles you want"), "، CTO");
+  expect(screen.getAllByText("From your CV, please check")).toHaveLength(1);
+  expect(calls.filter((c) => c.request === "PATCH /config")).toHaveLength(1);
+  await click("Continue");
+  expect(saved()).toMatchObject({ name: "Sara Ali", job_titles: ["AI Engineer", "ML Engineer", "CTO"] });
+
+  // Only filled fields are shown.
+  expect((await input("Current company")).value).toBe("Nile Labs");
+  expect(screen.getAllByText("From your CV, please check")).toHaveLength(2);
   expect(screen.queryByLabelText("Grade")).toBeNull();
   expect(screen.getByText(/Your CV seems to show: Nationality/)).toBeTruthy();
   expect(calls.filter((c) => c.request === "PATCH /config")).toHaveLength(2);
@@ -107,9 +122,80 @@ test("quick setup from the first page to Home", async () => {
 test("an interrupted setup continues where it stopped", async () => {
   server({ ...STATE, gmail: { address: "", saved: false }, linkedin: "" });
   open();
-  await screen.findByText("Step 6 of 9");
+  await screen.findByText("Step 7 of 10");
   await click("Back");
-  await screen.findByText("Step 5 of 9");
+  await screen.findByText("Step 6 of 10");
+});
+
+test("a CV that was saved but not reviewed is read on Continue; typed values stay", async () => {
+  const calls = server({ ...STATE, config: { ...CONFIG, name: "Sara A.", years_experience: null }, missing: ["years_experience"] });
+  open();
+  await screen.findByText("Step 3 of 10");
+  await screen.findByText(/Your CV is saved/);
+  expect(calls.some((c) => c.request === "POST /cv/prefill")).toBe(false);
+  await click("Continue");
+  expect((await input("Full name")).value).toBe("Sara A.");
+  expect(screen.queryByText("From your CV, please check")).toBeNull();
+});
+
+test("saved values have no marker, and a deleted one does not come back", async () => {
+  const calls = server({ ...STATE, ...NO_CV });
+  open();
+  await upload();
+  await input("Full name");
+  await click("Continue");
+  await userEvent.clear(await input("Current company"));
+  await click("Continue");
+  await screen.findByText(/searches LinkedIn only for these phrases/);
+  await click("Back");
+  await input("Years of experience");
+  expect(screen.queryByLabelText("Current company")).toBeNull();
+  expect(screen.queryByText("From your CV, please check")).toBeNull();
+  await click("Back");
+  expect((await input("Full name")).value).toBe("Sara Ali");
+  expect(screen.queryByText("From your CV, please check")).toBeNull();
+  await click("Back");
+  await click("Continue"); // the CV is not read again
+  await input("Full name");
+  expect(calls.filter((c) => c.request === "POST /cv/prefill")).toHaveLength(1);
+});
+
+test("a CV that cannot be read: one more try, then by hand", async () => {
+  const calls = server({ ...STATE, ...NO_CV }, { "POST /cv/prefill": FAILED });
+  open();
+  await upload();
+  expect((await screen.findByRole("alert")).textContent).toContain("did not answer");
+  await click("Try again");
+  await waitFor(() => expect(calls.filter((c) => c.request === "POST /cv/prefill")).toHaveLength(2));
+  expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
+  await upload(); // a new file may be tried again
+  await screen.findByRole("button", { name: "Try again" });
+  await click("Fill in myself");
+  expect((await input("Full name")).value).toBe("");
+});
+
+test("trying again can work", async () => {
+  let tries = 0;
+  server({ ...STATE, ...NO_CV }, { "POST /cv/prefill": () => (++tries === 1 ? FAILED : READ) });
+  open();
+  await upload();
+  await click("Try again");
+  expect((await input("Full name")).value).toBe("Sara Ali");
+});
+
+test("a reload brings back what was read, and a reading that still runs", async () => {
+  const state = { ...STATE, ...NO_CV, missing: ["name", "years_experience"] };
+  const calls = server(state, { "GET /task": READ });
+  const page = open();
+  expect((await input("Full name")).value).toBe("Sara Ali");
+  expect(calls.some((c) => c.request === "POST /cv/prefill")).toBe(false);
+  page.unmount();
+
+  let polls = 0;
+  server(state, { "GET /task": () => (++polls < 2 ? { ...READ, state: "running", result: {} } : READ) });
+  open();
+  await screen.findByText(/Reading your CV…/);
+  expect((await screen.findByLabelText("Full name", {}, { timeout: 3000 })) as HTMLInputElement).toHaveProperty("value", "Sara Ali");
 });
 
 test("a running step is followed until it ends", async () => {
@@ -157,6 +243,16 @@ test("settings: errors are shown at the field, and other edits stay", async () =
   await screen.findByText("Saved");
   expect(calls.at(-1)?.body).toEqual({ ask_before_applying: true, tailor_cv: true, notes: "no relocation" });
   expect((email as HTMLInputElement).value).toBe("x");
+});
+
+test("settings: a new CV fills nothing", async () => {
+  window.location.hash = "#/settings";
+  const calls = fakeApi({ ...settings, "PUT /cv": STATE });
+  open();
+  await upload();
+  await screen.findByText("Saved");
+  expect(calls.filter((c) => !c.request.startsWith("GET")).map((c) => c.request)).toEqual(["PUT /cv"]);
+  expect(screen.queryByRole("button", { name: /from my CV|Try again|Continue/ })).toBeNull();
 });
 
 test("automatic applying needs a confirmation", async () => {

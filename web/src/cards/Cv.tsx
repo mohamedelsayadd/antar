@@ -1,25 +1,35 @@
 import { useState } from "react";
 import { api, ApiError, type State } from "../api";
-import { Card, ErrorNote, Notice, useAction } from "../fields";
-import type { CardProps } from "../form";
+import { Button, Card, ErrorNote, Notice, useAction } from "../fields";
+import { type CardProps, Continue } from "../form";
 import { useLanguage } from "../i18n";
 import { Icon } from "../icons";
+import type { useTask } from "../task";
 import { useToast } from "../toast";
 
 const MAX_BYTES = 10_000_000;
 
-export function Cv({ state, onState, onDone }: CardProps) {
+/** With `reading`, which only setup gives, a new CV is read at once to fill the profile. */
+type Props = CardProps & { reading?: ReturnType<typeof useTask> };
+
+export function Cv({ state, onState, onDone, reading }: Props) {
   const { t } = useLanguage();
   const [isOver, setIsOver] = useState(false);
   const toast = useToast();
   const { busy, error, run } = useAction();
+  const [triedAgain, setTriedAgain] = useState(false);
+  const isMissing = state.missing.includes("cv");
+  // From a setup that stopped before the details, so nobody reviewed them yet.
+  const isUnread = !!reading && !reading.result && state.missing.includes("years_experience");
 
   function upload(file: File | undefined) {
-    if (!file) return;
+    if (!file || busy || reading?.busy) return;
     run(async () => {
       if (file.size > MAX_BYTES) throw new ApiError("cv_too_large");
       onState(await api<State>("PUT", "/cv", file));
-      if (!onDone) toast(t("action.saved"));
+      if (!reading) return toast(t("action.saved"));
+      setTriedAgain(false);
+      reading.start();
     });
   }
 
@@ -44,7 +54,7 @@ export function Cv({ state, onState, onDone }: CardProps) {
           type="file"
           accept="application/pdf,.pdf"
           className="sr-only"
-          disabled={busy}
+          disabled={busy || reading?.busy}
           onChange={(e) => {
             upload(e.target.files?.[0]);
             e.target.value = "";
@@ -53,9 +63,31 @@ export function Cv({ state, onState, onDone }: CardProps) {
         <Icon name="upload" className="mx-auto mb-3 size-6 text-muted" />
         {t(busy ? "action.working" : "cv.drop")}
       </label>
-      {!state.missing.includes("cv") && !error && <Notice look="good">{t("cv.saved")}</Notice>}
+      {!isMissing && !error && !reading?.running && <Notice look="good">{t("cv.saved")}</Notice>}
       <ErrorNote error={error} />
+      {reading?.running && <Notice>{t("cv.reading")}</Notice>}
+      <ErrorNote error={reading?.error ?? null} />
       <p className="text-sm text-muted">{t(state.config.tailor_cv ? "cv.tailored" : "cv.attached")}</p>
+      {reading?.error ? (
+        <div className="flex flex-wrap gap-3">
+          {!triedAgain && (
+            <Button
+              disabled={reading.busy}
+              onClick={() => {
+                setTriedAgain(true);
+                reading.start();
+              }}
+            >
+              {t("update.again")}
+            </Button>
+          )}
+          <Button look="plain" disabled={reading.busy || isMissing} onClick={onDone}>
+            {t("cv.myself")}
+          </Button>
+        </div>
+      ) : (
+        <Continue onDone={isUnread ? reading.start : onDone} disabled={isMissing || busy || !!reading?.busy} />
+      )}
     </Card>
   );
 }
