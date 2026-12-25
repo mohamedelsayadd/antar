@@ -148,7 +148,6 @@
   "field.max_emails_per_day": "Most emails per day",
   "field.max_pages": "Result pages to read per search",
   "field.report_time": "Time of the daily report",
-  "field.headless": "Hide the browser completely. LinkedIn may notice this more easily.",
   "field.notes": "Notes to Antar",
   "hint.years": "Such as 2 or 2.5. A value from the CV is an estimate.",
   "hint.current_salary": "Never sent to anyone.",

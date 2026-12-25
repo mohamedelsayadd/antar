@@ -66,8 +66,8 @@ def install_browser() -> None:
 
 
 @contextmanager
-def open_browser(headless: bool, minimized: bool = False) -> Iterator[BrowserContext]:
-    """Open the saved profile. Must be closed in the thread that opened it."""
+def open_browser(headless: bool = True) -> Iterator[BrowserContext]:
+    """Open the saved profile, hidden unless the user must sign in. Must be closed in the thread that opened it."""
     config.ensure_home()
     with sync_playwright() as playwright:
         context = playwright.chromium.launch_persistent_context(
@@ -75,7 +75,6 @@ def open_browser(headless: bool, minimized: bool = False) -> Iterator[BrowserCon
             channel="chromium",
             headless=headless,
             locale="en-US",
-            args=["--start-minimized"] if minimized and not headless else [],
             **({} if headless else {"no_viewport": True}),
         )
         try:

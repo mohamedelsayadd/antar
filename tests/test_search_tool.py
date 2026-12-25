@@ -80,6 +80,21 @@ def test_one_failed_query_does_not_end_the_search(box, site):
     assert len(site.searched) == 3 and any("Query failed (TimeoutError)" in w for w in box.warnings)
 
 
+def test_a_closed_browser_is_opened_again_for_the_next_queries(box, site, monkeypatch):
+    site.closes = {Q[0]}
+    monkeypatch.setattr(tools.random, "shuffle", lambda items: None)
+    site.results[Q[1]] = [("Mona", "AI Engineer in Cairo")]
+    assert len(posts_in(search(box, 0, 1, 2))) == 1
+    assert site.opened == 2 and [query for query, _ in site.searched] == Q and not box.search_stopped
+
+
+def test_a_browser_that_closes_twice_stops_the_search(box, site):
+    site.closes = set(Q)
+    assert "Do not search again" in search(box, 0, 1, 2)
+    assert site.opened == len(site.searched) == 2 and box.is_done()
+    assert "The browser closed twice" in box.warnings[-1]
+
+
 def test_unknown_layout_is_reported(box, site):
     site.results[Q[0]] = "Publication du fil d'actualité ..."
     search(box, 0)

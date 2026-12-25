@@ -101,27 +101,40 @@ def use_smtp(monkeypatch):
     return use
 
 
+class FakePage:
+    closed = False
+
+    def is_closed(self):
+        return self.closed
+
+
 class FakeLinkedIn:
-    """Search results by query; a value may also be an exception to raise."""
+    """Search results by query; a value may also be an exception to raise. Queries in `closes` close the page."""
 
     def __init__(self):
         self.results = {}
         self.searched = []
+        self.closes = set()
         self.opened = 0
         self.active = 0
         self.signed_in = True
 
     @contextmanager
-    def open_browser(self, headless, minimized=False):
+    def open_browser(self, headless=True):
+        assert headless, "a search must never show the browser"
         assert self.active == 0, "two browsers on one profile"
         self.opened += 1
         self.active += 1
         time.sleep(0.02)
-        yield SimpleNamespace(new_page=lambda: None)
+        yield SimpleNamespace(new_page=FakePage)
         self.active -= 1
 
     def search_posts(self, page, query, max_pages):
+        assert not page.closed, "a closed page was used again"
         self.searched.append((query, max_pages))
+        if query in self.closes:
+            page.closed = True
+            raise RuntimeError("Target page, context or browser has been closed")
         result = self.results[query]
         if isinstance(result, Exception):
             raise result

@@ -22,7 +22,7 @@ def context(tmp_path_factory):
     """One real browser for the whole file; it can reach nothing outside the fake site."""
     patch = pytest.MonkeyPatch()
     patch.setattr(config, "HOME", tmp_path_factory.mktemp("browser-home"))
-    with linkedin.open_browser(headless=True) as context:
+    with linkedin.open_browser() as context:
         yield context
     patch.undo()
 

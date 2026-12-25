@@ -10,7 +10,7 @@ export const CONFIG: Config = {
   graduation_year: "", grade: "", gpa: "", current_company: "", current_title: "", current_start: "",
   years_experience: 2, current_salary: "", expected_salary: "", job_titles: ["AI Engineer"], countries: ["Egypt"],
   remote: true, excluded_countries: [], queries: ['hiring "AI Engineer"'], max_queries: 5, max_pages: 2,
-  max_emails_per_day: 15, active_hours: [8, 23], report_time: "23:30", headless: false, llm_provider: "chatgpt",
+  max_emails_per_day: 15, active_hours: [8, 23], report_time: "23:30", llm_provider: "chatgpt",
   llm_model: "gpt-a", accepted_risks: true, ask_before_applying: true, notes: "",
 };
 

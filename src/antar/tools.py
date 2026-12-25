@@ -96,6 +96,7 @@ class Toolbox:
         self.searching = False
         self.searched: set[int] = set()
         self.search_stopped = False
+        self.browser_closed = False
         self.batch: list[str] = []
         self.warnings: list[str] = []
         self._rewrites: set[str] = set()
@@ -183,8 +184,9 @@ class Toolbox:
         random.shuffle(todo)
         logger.info("Search order: %s, at most %d pages each", todo, self.cfg.max_pages)
         try:
-            with linkedin.open_browser(self.cfg.headless, minimized=True) as context:
-                self._search_all(context, todo)
+            while todo and not self.search_stopped:
+                with linkedin.open_browser() as context:
+                    self._search_all(context, todo)
         except linkedin.Error as e:
             logger.exception("The browser failed")
             self.warnings.append(f"The browser failed ({type(e).__name__}). Run: antar setup linkedin")
@@ -197,11 +199,13 @@ class Toolbox:
         return (self._add_to_batch() or "No new posts.") + notes
 
     def _search_all(self, context: linkedin.BrowserContext, todo: list[int]) -> None:
+        """Take queries from `todo` until it is empty, the search must stop, or the browser closes."""
         if not linkedin.is_signed_in(context):
             self._session_expired("no sign-in cookie")
             return
         page = context.new_page()
-        for number in todo:
+        while todo:
+            number = todo.pop(0)
             if self.searched:
                 pause = random.uniform(*self.cfg.query_sleep_seconds)
                 logger.info("Waiting %.1f s before the next query", pause)
@@ -219,8 +223,18 @@ class Toolbox:
             except Exception as e:  # one failed query must not end the run
                 logger.exception("Query %d failed", number)
                 self.warnings.append(f"Query failed ({type(e).__name__}): {query}")
+                if page.is_closed():
+                    self._page_closed()
+                    return
                 continue
             self._store(query, text, slugs)
+
+    def _page_closed(self) -> None:
+        """The browser is opened again once in a run."""
+        if self.browser_closed:
+            self.search_stopped = True
+            self.warnings.append("The browser closed twice, so Antar stopped searching in this run.")
+        self.browser_closed = True
 
     def _store(self, query: str, text: str, slugs: list[str]) -> None:
         found = posts.parse_posts(text)
