@@ -54,6 +54,7 @@
   "error.invalid": "Please correct the marked fields.",
   "error.already_decided": "This email was already decided, or it expired.",
   "error.cv_missing": "Please add your CV first.",
+  "error.cv_not_found": "There is no CV for this job. Reload the page and try again.",
   "error.cv_too_large": "The file is larger than 10 MB.",
   "error.cv_unreadable": "This is not a readable PDF.",
   "error.cv_scan": "This PDF has no text, so it is probably a scan. Please export your CV as a text PDF.",

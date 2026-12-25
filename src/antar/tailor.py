@@ -154,6 +154,25 @@ def attachment(cfg: Config, row: sqlite3.Row) -> tuple[bytes, str]:
     return original, kind
 
 
+def shown(cfg: Config, row: sqlite3.Row) -> str:
+    """Which CV the dashboard offers for a post, or '' if none."""
+    match row["status"]:
+        case "pending":
+            return planned(cfg, row)
+        case "link":  # made on demand, so only the file tells
+            return "tailored" if cfg.tailor_cv and is_fresh(row["key"]) else ""
+        case _:
+            return row["cv"]
+
+
+def file_for(cfg: Config, row: sqlite3.Row) -> Path | None:
+    kind = shown(cfg, row)
+    if row["status"] == "pending" and kind in ("original", "fallback"):
+        return config.HOME / "cv.pdf"
+    file = path(row["key"])
+    return file if kind and file.exists() else None
+
+
 # Content
 
 
