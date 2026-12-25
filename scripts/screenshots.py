@@ -30,7 +30,8 @@ TOKEN = "screenshots"
 TEXTS = {name: json.loads((ROOT / f"web/src/{name}.json").read_text(encoding="utf-8")) for name in ("en", "ar")}
 WIDTHS = {"desktop": (1440, 900), "mobile": (390, 844)}
 SCREENS = {"home": "", "waiting": "waiting", "applied": "applied", "link": "link", "settings": "settings"}
-SETUP = ["welcome", "about", "llm", "details", "search", "gmail", "linkedin", "applying", "done"]
+CV_FIELDS = ("name", "email", "phone", "city", "major", "current_company", "current_title")
+SETUP = ["welcome", "llm", "cv", "about", "details", "search", "gmail", "linkedin", "applying", "done"]
 
 EMAIL = """Dear hiring team,
 
@@ -129,7 +130,7 @@ def seed_posts() -> None:
 
 def start_server() -> int:
     schedule.is_on = lambda: True
-    update.check = lambda: {"current": "0.6.0", "latest": "", "available": False, "failed": False}
+    update.check = lambda hours: {"current": "0.7.0", "latest": "", "available": False, "failed": False}
     connection = ui.open_socket(0)
     port = connection.getsockname()[1]
     app = ui.create_app(port, TOKEN, ROOT / "src/antar/ui_static")
@@ -225,22 +226,29 @@ def take_pages(camera: Camera) -> float:
 
 
 def take_setup(camera: Camera) -> None:
-    """Only the first step is open, so that Continue leads through all of them."""
+    """Only the first step is open, so that Continue leads through all of them. Some fields come from the CV."""
     ready: dict = {}
+    task: dict = {"name": "prefill", "state": "running", "link": "", "result": {}, "error": None}
 
     def first_step(state: dict) -> dict:
-        ready.update(state)
+        ready.update(state, config={**state["config"], **dict.fromkeys(CV_FIELDS, "")})
+        task["result"] = {"fields": {name: state["config"][name] for name in CV_FIELDS}, "private": ["nationality"]}
         return {**state, "missing": ["accepted_risks"], "config": {**state["config"], "accepted_risks": False}}
 
     camera.answer("**/api/state", first_step)
     camera.page.route("**/api/config", lambda route: route.fulfill(json=ready))
+    camera.page.route("**/api/task", lambda route: route.fulfill(json=task))
     camera.open("")
     for number, name in enumerate(SETUP, 1):
         camera.page.get_by_text(camera.texts["setup.step"].format(number=number, count=len(SETUP))).wait_for()
         if name == "welcome":
             camera.page.get_by_role("checkbox").check()
-        camera.take(f"setup-{number}-{name}")
-        if name != "done":
+        if name == "cv":
+            camera.page.get_by_text(camera.texts["cv.reading"]).wait_for()
+        camera.take(f"setup-{number:02}-{name}")
+        if name == "cv":
+            task["state"] = "done"  # and the page goes on by itself
+        elif name != "done":
             camera.button("action.continue").click()
 
 

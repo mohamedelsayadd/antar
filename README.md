@@ -55,7 +55,8 @@ It installs [uv](https://docs.astral.sh/uv/) if you do not have it, Antar, a Chr
 
 From then on, click the icon. Antar opens in its own window if you have Chrome, Edge or Chromium, and otherwise in a tab of your browser. The page guides you through the setup and ends with a **Start** button. Prefer the terminal? Use `antar setup`; both share the same settings.
 
-- **Quick Setup** asks only what is needed and fills the rest from your CV.
+- You sign in to your AI first. Then you add your CV, and Antar fills your profile from it. You check the values before they are saved.
+- **Quick Setup** asks only what is needed.
 - **Full Setup** also asks for salaries, excluded countries, queries, model, limits and hours.
 
 **Updates:** the page tells you about a new version and installs it when you press **Update**. You can also run the install line again. Your settings and data stay. If you installed Antar with `uv tool install`, run the line once to get the icon.
