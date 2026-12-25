@@ -387,6 +387,18 @@ def drafts(cfg, use_smtp):
     return use_smtp()
 
 
+def test_stats(client, drafts):
+    client.post("/api/posts/d0/approve", json={"subject": "S", "body": BODY})
+    stats = client.get("/api/stats").json()
+    assert (len(stats["days"]), stats["applied_week"], stats["waiting"], stats["link"]) == (7, 1, 1, 0)
+    assert set(stats["days"][-1]) == {"date", "applied", "link", "skipped"}
+    assert len(client.get("/api/stats?days=30").json()["days"]) == 30
+    refused = client.get("/api/stats?days=8")
+    assert (refused.status_code, refused.json()) == (422, {"code": "invalid", "value": "", "fields": ["days"]})
+    client.cookies.clear()
+    assert client.get("/api/stats").status_code == 401
+
+
 def test_approval_flow(client, drafts):
     waiting = client.get("/api/posts?list=waiting").json()
     assert waiting["total"] == client.get("/api/state").json()["waiting"] == 2

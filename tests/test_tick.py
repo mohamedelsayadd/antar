@@ -1,7 +1,6 @@
 import os
 import subprocess
 import sys
-import time
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
@@ -29,17 +28,6 @@ def at(hour, minute=0, day=24):
 )
 def test_run_due(cfg, now, last_run, due):
     assert schedule.run_due(cfg, db.iso(last_run) if last_run else "", now) is due
-
-
-@pytest.fixture
-def cairo(monkeypatch):
-    if not hasattr(time, "tzset"):
-        pytest.skip("needs tzset")
-    monkeypatch.setenv("TZ", "Africa/Cairo")
-    time.tzset()
-    yield
-    monkeypatch.undo()
-    time.tzset()
 
 
 def test_report_due(cfg, cairo):

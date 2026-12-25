@@ -44,6 +44,18 @@ def cfg(home):
 
 
 @pytest.fixture
+def cairo(monkeypatch):
+    """The computer is in Cairo: UTC+2 in winter, UTC+3 in summer."""
+    if not hasattr(time, "tzset"):
+        pytest.skip("needs tzset")
+    monkeypatch.setenv("TZ", "Africa/Cairo")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+@pytest.fixture
 def use_openai(monkeypatch):
     """Send all model calls to a FakeOpenAI with the given steps."""
     from fakes import FakeOpenAI
