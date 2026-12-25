@@ -120,6 +120,8 @@
   "action.back": "Back",
   "action.save": "Save",
   "action.saved": "Saved",
+  "action.close": "Close",
+  "page.loading": "Loading…",
   "action.connect": "Connect",
   "list.separator": ", ",
   "setup.step": "Step {number} of {count}",

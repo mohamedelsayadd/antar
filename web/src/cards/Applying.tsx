@@ -37,7 +37,7 @@ export function Applying(props: CardProps) {
             checked={!!form.values.tailor_cv}
             onChange={(tailor_cv) => form.set({ tailor_cv })}
           />
-          <p className="mt-1 ps-8 text-sm text-slate-600">{t("applying.tailor_hint")}</p>
+          <p className="mt-1 ps-8 text-sm text-muted">{t("applying.tailor_hint")}</p>
         </div>
       )}
       <Field

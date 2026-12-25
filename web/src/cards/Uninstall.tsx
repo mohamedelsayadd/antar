@@ -11,7 +11,7 @@ export function Uninstall() {
       {isOpen ? (
         <>
           <p>{t("uninstall.how")}</p>
-          <bdi dir="ltr" className="block rounded bg-slate-100 p-2 font-mono">
+          <bdi dir="ltr" className="block rounded bg-subtle p-2 font-mono">
             antar uninstall
           </bdi>
         </>

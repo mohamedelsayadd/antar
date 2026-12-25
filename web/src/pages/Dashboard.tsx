@@ -42,10 +42,10 @@ export function Dashboard({ waiting, tailors, onDecision }: Props) {
               setTab(name);
               setPage(1);
             }}
-            className={`rounded-full px-4 py-2 font-medium ${tab === name ? "bg-navy text-white" : "bg-white"}`}
+            className={`rounded-full px-4 py-2 font-medium ${tab === name ? "bg-primary text-on-primary" : "bg-surface"}`}
           >
             {t(`tab.${name}`)}
-            {name === "waiting" && waiting > 0 && <span className="ms-2 text-gold">{waiting}</span>}
+            {name === "waiting" && waiting > 0 && <span className="ms-2">{waiting}</span>}
           </button>
         ))}
       </div>
@@ -89,7 +89,7 @@ function Line({ label, value }: { label: Key; value: string }) {
   const { t } = useLanguage();
   return (
     <p>
-      <span className="text-slate-600">{t(label)}</span> <bdi>{value}</bdi>
+      <span className="text-muted">{t(label)}</span> <bdi>{value}</bdi>
     </p>
   );
 }
@@ -97,7 +97,7 @@ function Line({ label, value }: { label: Key; value: string }) {
 /** Text written by a stranger or the AI, never by Antar's UI. */
 function Quote({ text }: { text: string }) {
   return (
-    <div dir="auto" className="max-h-72 overflow-auto rounded-lg bg-slate-50 p-3 break-words whitespace-pre-wrap">
+    <div dir="auto" className="max-h-72 overflow-auto rounded-lg bg-subtle p-3 break-words whitespace-pre-wrap">
       {text}
     </div>
   );
@@ -188,13 +188,13 @@ function PostCard({ post, list, tailors }: PostCardProps) {
       {post.sent_at && <Line label="post.sent" value={date(post.sent_at)} />}
       <Line label="post.subject" value={post.subject} />
       <Quote text={post.body} />
-      <p className="text-sm text-slate-600">{t("post.signature")}</p>
+      <p className="text-sm text-muted">{t("post.signature")}</p>
       {list === "applied" && post.cv && (
         <div className="flex flex-wrap items-center gap-3">
           <ButtonLink look="plain" download href={cvAddress(post)}>
             {t("post.sent_cv")}
           </ButtonLink>
-          <span className="text-sm text-slate-600">
+          <span className="text-sm text-muted">
             {t(post.cv === "tailored" ? "post.sent_tailored" : "post.sent_original")}
           </span>
         </div>
@@ -277,7 +277,7 @@ function DraftCard({ post, onDecision }: { post: Post; onDecision: () => void })
           {t("action.reject")}
         </Button>
         {post.expires_at && (
-          <span className="text-sm text-slate-600">{t("post.expires", { date: date(post.expires_at) })}</span>
+          <span className="text-sm text-muted">{t("post.expires", { date: date(post.expires_at) })}</span>
         )}
       </div>
     </Card>

@@ -38,7 +38,7 @@ export function StatusLine({ state, status, onRun }: { state: State; status: Sta
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="space-y-1">
           <p className="font-semibold">
-            <span aria-hidden className={`me-2 inline-block size-3 rounded-full ${status.schedule ? "bg-emerald-600" : "bg-slate-400"}`} />
+            <span aria-hidden className={`me-2 inline-block size-3 rounded-full ${status.schedule ? "bg-good" : "bg-control"}`} />
             {t(status.schedule ? "status.on" : "status.off")}
           </p>
           <p role="status">
@@ -72,7 +72,7 @@ function Result({ counts, warnings }: NonNullable<Status["last_result"]>) {
   return (
     <>
       <p>{parts.length ? parts.join(" · ") : t("count.none")}</p>
-      {warnings > 0 && <p className="text-amber-800">{t("count.warnings", { number: warnings })}</p>}
+      {warnings > 0 && <p className="text-warn">{t("count.warnings", { number: warnings })}</p>}
     </>
   );
 }

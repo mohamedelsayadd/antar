@@ -22,8 +22,8 @@ export function Cv({ state, onState }: CardProps) {
   return (
     <Card title={t("cv.title")}>
       <label
-        className={`block cursor-pointer rounded-lg border-2 border-dashed p-6 text-center focus-within:border-brand ${
-          isOver ? "border-brand bg-brand/5" : "border-slate-300"
+        className={`block cursor-pointer rounded-lg border-2 border-dashed p-6 text-center focus-within:border-primary ${
+          isOver ? "border-primary bg-active" : "border-line"
         }`}
         onDragOver={(e) => {
           e.preventDefault();
@@ -50,7 +50,7 @@ export function Cv({ state, onState }: CardProps) {
       </label>
       {!state.missing.includes("cv") && !error && <Notice look="good">{t("cv.saved")}</Notice>}
       <ErrorNote error={error} />
-      <p className="text-sm text-slate-600">{t(state.config.tailor_cv ? "cv.tailored" : "cv.attached")}</p>
+      <p className="text-sm text-muted">{t(state.config.tailor_cv ? "cv.tailored" : "cv.attached")}</p>
     </Card>
   );
 }

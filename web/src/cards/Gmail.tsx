@@ -47,7 +47,7 @@ export function Gmail({ state, onState, onDone }: CardProps) {
           <li key={title} className="space-y-2">
             <h3 className="font-medium">{t(title)}</h3>
             <p>{t(text)}</p>
-            {image && <img src={image} alt="" className="rounded-lg border border-slate-300" />}
+            {image && <img src={image} alt="" className="rounded-lg border border-line" />}
             <ButtonLink look="plain" href={href}>
               {t(link)}
             </ButtonLink>

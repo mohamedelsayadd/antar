@@ -120,6 +120,8 @@
   "action.back": "رجوع",
   "action.save": "حفظ",
   "action.saved": "تم الحفظ",
+  "action.close": "إغلاق",
+  "page.loading": "جارٍ التحميل…",
   "action.connect": "ربط",
   "list.separator": "، ",
   "setup.step": "الخطوة {number} من {count}",

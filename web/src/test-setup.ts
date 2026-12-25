@@ -4,5 +4,5 @@ import { afterEach, vi } from "vitest";
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
-  document.cookie = "antar_lang=; path=/; max-age=0";
+  for (const name of ["lang", "theme", "days"]) document.cookie = `antar_${name}=; path=/; max-age=0`;
 });

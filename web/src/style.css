@@ -1,20 +1,92 @@
 @import "tailwindcss";
 
+/* The light theme. `.dark` below replaces the same names, so components never name a theme. */
 @theme {
-  --color-navy: #0c1a33;
-  --color-brand: #1b3a6b;
-  --color-gold: #e0a526;
   --font-sans: system-ui, "Segoe UI", "Noto Sans", "Noto Sans Arabic", Tahoma, sans-serif;
+
+  --color-canvas: #f7f8fa;
+  --color-surface: #ffffff;
+  --color-subtle: #f1f3f7;
+  --color-line: #e3e7ee;
+  --color-control: #7b8798;
+  --color-ink: #101828;
+  --color-muted: #526075;
+  --color-primary: #1b3a6b;
+  --color-primary-hover: #26497f;
+  --color-on-primary: #ffffff;
+  --color-link: #1b3a6b;
+  --color-focus: #1b3a6b;
+  --color-active: #e9eff8;
+  --color-on-active: #1b3a6b;
+  --color-good: #065f46;
+  --color-good-bg: #ecfdf5;
+  --color-warn: #7a3e06;
+  --color-warn-bg: #fffaeb;
+  --color-bad: #b42318;
+  --color-bad-bg: #fef3f2;
+  --color-badge: #e0a526;
+  --color-on-badge: #14213a;
+  --color-chart-applied: #e0a526;
+  --color-chart-applied-edge: #946200;
+  --color-chart-link: #1b3a6b;
+  --color-chart-skipped: #7b8798;
+
+  --shadow-card: 0 1px 2px rgb(16 24 40 / 0.05);
+  --shadow-float: 0 12px 32px rgb(16 24 40 / 0.16);
+}
+
+.dark {
+  --color-canvas: #0b1220;
+  --color-surface: #121b2d;
+  --color-subtle: #1a2539;
+  --color-line: #26334b;
+  --color-control: #66768f;
+  --color-ink: #e8edf6;
+  --color-muted: #a3b0c5;
+  --color-primary: #e0a526;
+  --color-primary-hover: #ecb94a;
+  --color-on-primary: #14213a;
+  --color-link: #9dbdf2;
+  --color-focus: #e0a526;
+  --color-active: #1e2d48;
+  --color-on-active: #f0c25a;
+  --color-good: #6ee7b7;
+  --color-good-bg: #0d2b26;
+  --color-warn: #fcd34d;
+  --color-warn-bg: #2e2410;
+  --color-bad: #fda29b;
+  --color-bad-bg: #35171a;
+  --color-chart-applied-edge: #e0a526;
+  --color-chart-link: #6d9be8;
+  --color-chart-skipped: #74839b;
 }
 
 @layer base {
-  body {
-    @apply bg-slate-100 text-slate-900;
+  /* theme.ts sets one of the two; until then the browser shows its own light or dark page. */
+  .light {
+    color-scheme: light;
   }
-  button:not(:disabled) {
+  .dark {
+    color-scheme: dark;
+  }
+  .light body,
+  .dark body {
+    @apply bg-canvas text-ink antialiased;
+  }
+  button:not(:disabled),
+  summary {
     @apply cursor-pointer;
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-brand;
+    @apply outline-2 outline-offset-2 outline-focus;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      transition-duration: 0.01ms !important;
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
   }
 }

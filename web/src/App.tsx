@@ -6,6 +6,7 @@ import { Dashboard } from "./pages/Dashboard";
 import { Settings } from "./pages/Settings";
 import { isReady, Setup } from "./pages/Setup";
 import { StatusLine, useStatus } from "./StatusLine";
+import { ToastProvider } from "./toast";
 import { UpdateNotice } from "./UpdateNotice";
 
 const SETTINGS = "#/settings";
@@ -48,8 +49,8 @@ export function App() {
     </a>
   );
   return (
-    <>
-      <header className="bg-navy text-white">
+    <ToastProvider>
+      <header className="bg-primary text-on-primary">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
           <img src="/logo.png" alt="" className="size-10" />
           <span className="text-xl font-bold">{t("app.title")}</span>
@@ -92,6 +93,6 @@ export function App() {
           <Dashboard key={runs} waiting={state.waiting} tailors={state.config.tailor_cv} onDecision={refresh} />
         )}
       </main>
-    </>
+    </ToastProvider>
   );
 }

@@ -69,7 +69,7 @@ export function Details({ full = true, ...props }: CardProps & { full?: boolean 
           ),
         )}
       </Columns>
-      {full && <p className="text-sm text-slate-600">{t("details.privacy")}</p>}
+      {full && <p className="text-sm text-muted">{t("details.privacy")}</p>}
     </ConfigForm>
   );
 }

@@ -1,14 +1,17 @@
 import { type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, useId, useState } from "react";
 import { ApiError } from "./api";
 import { useLanguage } from "./i18n";
+import { Icon, type IconName } from "./icons";
 
-const INPUT = "mt-1 w-full rounded-lg border bg-white px-3 py-2 disabled:bg-slate-100";
+const INPUT =
+  "mt-1.5 w-full rounded-lg border bg-surface px-3 py-2 text-base sm:text-sm disabled:bg-subtle disabled:text-muted";
 
-const BUTTON = "rounded-lg px-4 py-2 font-medium disabled:opacity-50";
+const BUTTON =
+  "inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-medium transition-colors disabled:opacity-50";
 const LOOKS = {
-  primary: "bg-brand text-white hover:bg-brand/90",
-  plain: "border border-slate-300 bg-white hover:bg-slate-50",
-  danger: "border border-red-300 bg-white text-red-700 hover:bg-red-50",
+  primary: "border border-transparent bg-primary text-on-primary not-disabled:hover:bg-primary-hover",
+  plain: "border border-line bg-surface shadow-card not-disabled:hover:bg-subtle",
+  danger: "border border-line bg-surface text-bad not-disabled:hover:bg-bad-bg",
 };
 type Look = keyof typeof LOOKS;
 
@@ -22,31 +25,35 @@ type LinkProps = { look?: Look; href: string; download?: boolean; children: Reac
 export function ButtonLink({ look = "primary", href, download, children }: LinkProps) {
   const target = download ? { download: "" } : { target: "_blank", rel: "noopener noreferrer" };
   return (
-    <a href={href} {...target} className={`inline-block ${BUTTON} ${LOOKS[look]}`}>
+    <a href={href} {...target} className={`${BUTTON} ${LOOKS[look]}`}>
       {children}
+      <Icon name={download ? "download" : "link"} className="size-4" />
     </a>
   );
 }
 
 export function Card({ title, children }: { title?: ReactNode; children: ReactNode }) {
   return (
-    <section className="space-y-4 rounded-2xl bg-white p-5 shadow-sm sm:p-6">
+    <section className="space-y-4 rounded-xl border border-line bg-surface p-5 shadow-card md:p-6">
       {title && <h2 className="text-lg font-semibold">{title}</h2>}
       {children}
     </section>
   );
 }
 
-export function Notice({ look = "info", children }: { look?: "info" | "good" | "warning" | "bad"; children: ReactNode }) {
-  const looks = {
-    info: "border-slate-300 bg-slate-50",
-    good: "border-emerald-300 bg-emerald-50 text-emerald-900",
-    warning: "border-amber-300 bg-amber-50 text-amber-950",
-    bad: "border-red-300 bg-red-50 text-red-900",
-  };
+const NOTICES: Record<"info" | "good" | "warning" | "bad", { icon: IconName; box: string; mark: string }> = {
+  info: { icon: "info", box: "border-line bg-subtle", mark: "text-muted" },
+  good: { icon: "check", box: "border-good/25 bg-good-bg", mark: "text-good" },
+  warning: { icon: "warning", box: "border-warn/25 bg-warn-bg", mark: "text-warn" },
+  bad: { icon: "warning", box: "border-bad/25 bg-bad-bg", mark: "text-bad" },
+};
+
+export function Notice({ look = "info", children }: { look?: keyof typeof NOTICES; children: ReactNode }) {
+  const { icon, box, mark } = NOTICES[look];
   return (
-    <div role={look === "bad" ? "alert" : "status"} className={`rounded-lg border px-4 py-3 ${looks[look]}`}>
-      {children}
+    <div role={look === "bad" ? "alert" : "status"} className={`flex gap-3 rounded-lg border px-4 py-3 text-sm ${box}`}>
+      <Icon name={icon} className={`size-5 ${mark}`} />
+      <div className="min-w-0 grow">{children}</div>
     </div>
   );
 }
@@ -66,7 +73,7 @@ export function Field({
     dir: "auto",
     "aria-invalid": !!error,
     "aria-describedby": hint || error ? `${id}-note` : undefined,
-    className: `${INPUT} ${error ? "border-red-500" : "border-slate-300"}`,
+    className: `${INPUT} ${error ? "border-bad" : "border-control/60 hover:border-control"}`,
     ...props,
   };
   return (
@@ -76,7 +83,7 @@ export function Field({
       </label>
       {multiline ? <textarea rows={8} {...shared} /> : <input {...shared} />}
       {(error || hint) && (
-        <p id={`${id}-note`} className={`mt-1 text-sm ${error ? "text-red-700" : "text-slate-600"}`}>
+        <p id={`${id}-note`} className={`mt-1 text-sm ${error ? "text-bad" : "text-muted"}`}>
           {error || hint}
         </p>
       )}

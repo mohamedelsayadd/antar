@@ -60,7 +60,7 @@ function Waiting({ link }: { link: string }) {
     <Notice>
       {t("llm.waiting")}{" "}
       {link && (
-        <a href={link} target="_blank" rel="noopener noreferrer" className="font-medium text-brand underline">
+        <a href={link} target="_blank" rel="noopener noreferrer" className="font-medium text-link underline">
           {t("llm.open")}
         </a>
       )}
@@ -128,7 +128,7 @@ function ApiKey({ onChange }: { onChange: () => void }) {
         href="https://platform.claude.com/settings/keys"
         target="_blank"
         rel="noopener noreferrer"
-        className="block font-medium text-brand underline"
+        className="block font-medium text-link underline"
       >
         {t("llm.key_link")}
       </a>
@@ -161,7 +161,7 @@ function Model({ model, onChange }: { model: string; onChange: () => void }) {
           {t("llm.model")}
           <select
             dir="ltr"
-            className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+            className="mt-1 block w-full rounded-lg border border-line bg-surface px-3 py-2"
             value={model}
             disabled={busy}
             onChange={(e) =>
