@@ -101,7 +101,7 @@ test("an open page asks for the status every minute, also in setup, and says whe
   const answers: Record<string, unknown> = { "GET /state": { ...STATE, linkedin: "" }, "GET /status": STATUS };
   const calls = fakeApi(new Proxy(answers, {}));
   open();
-  await screen.findByText("Step 7 of 9");
+  await screen.findByText("Step 8 of 10");
   const asked = () => calls.filter((c) => c.request === "GET /status").length;
   const before = asked();
   await act(() => vi.advanceTimersByTimeAsync(120_000));

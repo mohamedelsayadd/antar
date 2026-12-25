@@ -125,7 +125,15 @@ def world(home, providers, site, use_smtp, tmp_path, monkeypatch):
     config.save_secrets(gmail_address="", gmail_app_password="")
     monkeypatch.setattr(linkedin, "install_browser", lambda: None)
     monkeypatch.setattr(linkedin, "sign_in", lambda: None)
-    monkeypatch.setattr(prefill, "extract", lambda cfg, cv: dict(state.found))
+    state.reads = 0
+
+    def extract(cfg, cv):
+        state.reads += 1
+        if isinstance(state.found, Exception):
+            raise state.found
+        return dict(state.found)
+
+    monkeypatch.setattr(prefill, "extract", extract)
     monkeypatch.setattr(schedule, "turn_on", lambda: state.schedule.append("on"))
     monkeypatch.setattr(schedule, "turn_off", lambda: state.schedule.append("off"))
     return state
@@ -135,8 +143,13 @@ PERSON = ["Sara Ali", "sara@example.com", "+20 100 000 0000", "Cairo", "Egypt"]
 
 
 def test_quick_setup_asks_only_what_is_needed(world, answers, capsys):
-    asked = answers("yes", "1", *PERSON, world.cv, "AI Engineer", "1", "", "sara@gmail.com", "abcd efgh")
+    asked = answers("yes", "1", "1", world.cv, *PERSON, "AI Engineer", "", "sara@gmail.com", "abcd efgh")
     wizard.setup(config.load(), None)
+    assert [question.split(" [")[0].split(" (")[0].rstrip(": ") for question in asked[3:11]] == [
+        "Path of your CV", "Full name", "Email", "Phone", "City", "Country",
+        "Job titles you want, separated by commas",
+        "Press Enter if this is right, or type the number of a line to correct",
+    ]  # fmt: skip
     assert len(asked) == 13
     cfg = config.load()
     assert config.problems(cfg) == []
@@ -153,29 +166,77 @@ def test_quick_setup_asks_only_what_is_needed(world, answers, capsys):
 
 def test_years_are_asked_only_if_the_cv_does_not_show_them(world, answers):
     world.found = {}
-    answers("yes", "1", *PERSON, world.cv, "AI Engineer", "1", "many", "1.5", "sara@gmail.com", "pw")
+    answers("yes", "1", "1", world.cv, *PERSON, "AI Engineer", "many", "1.5", "sara@gmail.com", "pw")
     wizard.setup(config.load(), None)
     assert config.load().years_experience == 1.5
 
 
 def test_running_again_keeps_everything_with_enter(world, answers):
-    answers("yes", "1", *PERSON, world.cv, "AI Engineer", "1", "", "sara@gmail.com", "pw")
+    answers("yes", "1", "1", world.cv, *PERSON, "AI Engineer", "", "sara@gmail.com", "pw")
     wizard.setup(config.load(), None)
     before = config.load()
-    answers("", *[""] * 5, "", "", "", "", "", "")
+    answers(*[""] * 12)
     wizard.setup(config.load(), None)
-    assert config.load() == before
+    assert config.load() == before and world.reads == 1
+
+
+def test_a_new_cv_changes_nothing_after_setup(world, answers, capsys):
+    answers("yes", "1", "1", world.cv, *PERSON, "AI Engineer", "", "sara@gmail.com", "pw")
+    wizard.setup(config.load(), None)
+    before = config.load()
+    world.found = {"major": "Computer Science"}
+    capsys.readouterr()
+    answers(world.cv)
+    wizard.setup(config.load(), "cv")
+    assert "your CV seems to show: nationality" in capsys.readouterr().out
+    answers("", "", "n", world.cv, *[""] * 9)
+    wizard.setup(config.load(), None)
+    assert config.load() == before and world.reads == 1
+
+
+CONTACT = dict(zip(("name", "email", "phone", "city", "country"), PERSON, strict=True))
+
+
+def test_enter_accepts_what_the_cv_filled(world, answers, capsys):
+    world.found |= {**CONTACT, "job_titles": ["AI Engineer", "ML Engineer"]}
+    asked = answers("yes", "1", "1", world.cv, *[""] * 7, "", "pw")
+    wizard.setup(config.load(), None)
+    cfg = config.load()
+    assert {field: getattr(cfg, field) for field in CONTACT} == CONTACT
+    assert cfg.job_titles == ["AI Engineer", "ML Engineer"] and cfg.queries[0] == 'hiring "AI Engineer"'
+    assert cfg.countries == ["Egypt"] and config.problems(cfg) == []
+    assert "Full name [Sara Ali]: " in asked
+    output = capsys.readouterr().out
+    assert "Filled from your CV:" in output
+    assert "  Full name: Sara Ali\n" in output and "  Job titles: AI Engineer, ML Engineer\n" in output
+
+
+def test_a_failed_reading_is_tried_again_once(world, answers, capsys):
+    world.found = config.UserError("no usable answer")
+    answers("yes", "1", "1", world.cv, "", *PERSON, "AI Engineer", "2", "sara@gmail.com", "pw")
+    wizard.setup(config.load(), None)
+    output = capsys.readouterr().out
+    assert world.reads == 2 and output.count("no usable answer") == 2 and "type your details" in output
+
+
+def test_an_interrupted_setup_reads_the_kept_cv(world, answers):
+    answers("yes", "1", "1", world.cv, "")
+    with pytest.raises(IndexError):  # stopped at the second question
+        wizard.setup(config.load(), None)
+    answers("1", "", "", *PERSON, "AI Engineer", "", "sara@gmail.com", "pw")
+    wizard.setup(config.load(), None)
+    assert world.reads == 2 and config.load().current_company == "Nile Labs"
 
 
 def test_new_titles_update_generated_queries_but_not_own_ones(world, answers):
-    answers("yes", "1", *PERSON, world.cv, "AI Engineer", "1", "", "sara@gmail.com", "pw")
+    answers("yes", "1", "1", world.cv, *PERSON, "AI Engineer", "", "sara@gmail.com", "pw")
     wizard.setup(config.load(), None)
-    answers("", *[""] * 5, "", "ML Engineer", "", "", "", "")
+    answers(*[""] * 8, "ML Engineer", "", "", "")
     wizard.setup(config.load(), None)
     cfg = config.load()
     assert cfg.queries[0] == 'hiring "ML Engineer"'
     cfg.queries = ["my own search"]
-    answers("", *[""] * 5, "", "Data Engineer", "", "", "", "")
+    answers(*[""] * 8, "Data Engineer", "", "", "")
     wizard.setup(cfg, None)
     assert config.load().queries == ["my own search"]
 
@@ -183,7 +244,7 @@ def test_new_titles_update_generated_queries_but_not_own_ones(world, answers):
 def test_full_setup_asks_everything(world, answers):
     fields = ["", "", "1999-03-12", *[""] * 11]  # 14 profile fields; years keep the estimate
     answers(
-        "yes", "2", *PERSON, world.cv, "AI Engineer", "2", "2", "sk-key", "1", *fields,
+        "yes", "2", "2", "2", "sk-key", "1", world.cv, *PERSON, "AI Engineer", *fields,
         "Egypt, UAE", "n", "India", "25,000 EGP", "40,000 EGP", "y", "", "-", "one more", "",
         "sara@gmail.com", "pw", "10", "1", "9-18", "21:00", "y", "n",
     )  # fmt: skip

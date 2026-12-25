@@ -1,9 +1,6 @@
-import { useEffect, useState } from "react";
-import type { Config } from "../api";
-import { Button, ErrorNote, Notice } from "../fields";
+import { Notice } from "../fields";
 import { type CardProps, Columns, ConfigForm, NumberInput, TextInput, useConfigForm } from "../form";
 import { type Key, useLanguage } from "../i18n";
-import { useTask } from "../task";
 
 const FIELDS = [
   "address",
@@ -21,42 +18,21 @@ const FIELDS = [
   "current_start",
   "years_experience",
 ] as const;
-type Found = { fields: Partial<Config>; private: string[] };
 
-const isEmpty = (value: unknown) => value === "" || value === null;
-
-/** The profile fields that can come from the CV. Quick Setup shows only what the CV filled. */
+/** The profile fields besides those in About. Quick Setup shows only the ones that have a value. */
 export function Details({ full = true, ...props }: CardProps & { full?: boolean }) {
   const { t } = useLanguage();
-  const { config } = props.state;
+  const { state, found } = props;
   const form = useConfigForm(FIELDS, props);
-  const [shown, setShown] = useState(FIELDS.filter((name) => !isEmpty(config[name])));
-  const reading = useTask<Found>("prefill", "/cv/prefill", ({ fields }) => {
-    // What the user typed stays.
-    form.set(Object.fromEntries(FIELDS.filter((n) => isEmpty(form.values[n])).map((n) => [n, fields[n]])));
-    setShown(FIELDS.filter((name) => !isEmpty(form.values[name]) || !isEmpty(fields[name])));
-  });
-  useEffect(() => {
-    if (props.onDone && FIELDS.every((name) => isEmpty(config[name]))) reading.start();
-  }, []);
-
-  const names = FIELDS.filter((name) => full || name === "years_experience" || shown.includes(name));
+  const names = FIELDS.filter(
+    (name) => full || name === "years_experience" || state.config[name] || found?.fields[name],
+  );
   return (
-    <ConfigForm form={form} title={t("details.title")} disabled={reading.running}>
-      {reading.running ? (
-        <Notice>{t("details.reading")}</Notice>
-      ) : (
-        <Button look="plain" onClick={reading.start} disabled={props.state.missing.includes("cv")}>
-          {t("details.read")}
-        </Button>
-      )}
-      <ErrorNote error={reading.error} />
-      {reading.error && <p>{t("details.type")}</p>}
-      {reading.result && <Notice look="good">{t("details.check")}</Notice>}
-      {!!reading.result?.private.length && (
+    <ConfigForm form={form} title={t("details.title")}>
+      {!!found?.private.length && (
         <Notice look="warning">
           {t("details.private", {
-            fields: reading.result.private.map((name) => t(`field.${name}` as Key)).join(t("list.separator")),
+            fields: found.private.map((name) => t(`field.${name}` as Key)).join(t("list.separator")),
           })}
         </Notice>
       )}

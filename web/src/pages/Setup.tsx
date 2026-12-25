@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, type ApiError, type State } from "../api";
+import { api, type ApiError, type Found, type State } from "../api";
 import { About } from "../cards/About";
 import { Applying } from "../cards/Applying";
 import { Cv } from "../cards/Cv";
@@ -15,16 +15,18 @@ import { Check, Choice } from "../form";
 import { type Key, useLanguage } from "../i18n";
 import { Icon } from "../icons";
 import { Layout, Steps } from "../Sidebar";
+import { useTask } from "../task";
 
-const STEPS = ["welcome", "about", "llm", "details", "search", "gmail", "linkedin", "applying", "done"] as const;
+const STEPS = ["welcome", "llm", "cv", "about", "details", "search", "gmail", "linkedin", "applying", "done"] as const;
 type Step = (typeof STEPS)[number];
 type Mode = "quick" | "full";
 type Props = { state: State; onState: (state: State) => void; onChange: () => void; onFinish: () => void; error: ApiError | null };
 
 const TITLES: Record<Step, Key> = {
   welcome: "step.welcome",
-  about: "about.title",
   llm: "llm.title",
+  cv: "cv.title",
+  about: "about.title",
   details: "details.title",
   search: "search.title",
   gmail: "gmail.title",
@@ -35,7 +37,8 @@ const TITLES: Record<Step, Key> = {
 
 const NEEDED: Partial<Record<Step, string[]>> = {
   welcome: ["accepted_risks"],
-  about: ["name", "email", "phone", "city", "country", "job_titles", "cv"],
+  cv: ["cv", "years_experience"], // a setup that stopped before the details continues here, to read the CV first
+  about: ["name", "email", "phone", "city", "country", "job_titles"],
   details: ["years_experience"],
   search: ["countries", "queries"],
 };
@@ -63,6 +66,17 @@ export function Setup({ state, onState, onChange, onFinish, error }: Props) {
     window.scrollTo(0, 0);
   }
   const onDone = () => go(number + 1);
+  const [isReviewed, setIsReviewed] = useState(false);
+  const reading = useTask<Found>(
+    "prefill",
+    "/cv/prefill",
+    () => {
+      setIsReviewed(false);
+      if (step === "cv") onDone();
+    },
+    true,
+  );
+  const found = isReviewed || !reading.result ? undefined : reading.result;
   const saving = { state, onState, onDone };
 
   return (
@@ -93,14 +107,20 @@ export function Setup({ state, onState, onChange, onFinish, error }: Props) {
           }}
         />
       )}
-      {step === "about" && (
-        <>
-          <Cv {...saving} />
-          <About {...saving} />
-        </>
-      )}
       {step === "llm" && <Llm state={state} onChange={onChange} onDone={onDone} full={full} />}
-      {step === "details" && <Details {...saving} full={full} />}
+      {step === "cv" && <Cv {...saving} reading={reading} />}
+      {step === "about" && <About {...saving} found={found} />}
+      {step === "details" && (
+        <Details
+          {...saving}
+          found={found}
+          full={full}
+          onDone={() => {
+            setIsReviewed(true); // so that a value the user deleted does not come back
+            onDone();
+          }}
+        />
+      )}
       {step === "search" && <Search {...saving} full={full} />}
       {step === "gmail" && <Gmail {...saving} />}
       {step === "linkedin" && <LinkedIn state={state} onChange={onChange} onDone={onDone} />}

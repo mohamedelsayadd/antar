@@ -122,6 +122,14 @@ Out of scope (MVP):
 - **No new dependency:** the chart is our own, because Recharts would add more JavaScript than the whole page has.
 - **Review by eye:** `scripts/screenshots.py` takes pictures of every screen, in both themes and languages, with invented data.
 
+## v0.7: the CV fills the profile
+- **Order**, on the page and in `antar setup`: welcome, AI sign-in, CV, about you, details, search, Gmail, LinkedIn, applying, start. This supersedes the order in FR-2a and FR-4a.
+- **On upload**, during the first setup only, the AI proposes every field that the CV states, and up to 5 job titles. Salaries are never filled. Only empty fields are filled.
+- **Code checks every value:** its quote must be in the CV and contain the value; emails, phones, dates and years have their own checks. What fails is dropped.
+- **Review:** filled fields are marked until they are edited or saved. The terminal prints them and offers them as defaults.
+- **If the reading fails**, the user can try once more per upload, or fill in the fields.
+- **After setup** a new CV changes no field.
+
 ## Decided (former open questions)
 - LinkedIn code: vendor only login + `search_posts` from upstream.
 - Store: SQLite. License: MIT + upstream NOTICE.

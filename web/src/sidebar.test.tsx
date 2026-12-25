@@ -62,8 +62,8 @@ test("setup shows its steps instead of the menu", async () => {
   fakeApi({ "GET /state": { ...STATE, gmail: { address: "", saved: false } } });
   open();
   const steps = within(await screen.findByRole("list", { name: "Setup progress" })).getAllByRole("listitem");
-  expect(steps).toHaveLength(9);
-  expect(steps.filter((step) => step.getAttribute("aria-current")).map((step) => step.textContent)).toEqual(["6Gmail"]);
+  expect(steps).toHaveLength(10);
+  expect(steps.filter((step) => step.getAttribute("aria-current")).map((step) => step.textContent)).toEqual(["7Gmail"]);
   expect(screen.queryByRole("navigation")).toBeNull();
 });
 

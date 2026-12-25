@@ -16,7 +16,7 @@ uv tool install dist/*.whl
 
 | # | Do | Expect |
 |---|---|---|
-| 1 | **ChatGPT:** `antar setup`, Quick Setup, choose ChatGPT | The browser shows "Antar"; after approval the terminal lists `Connected. Using <model>` and then your CV fields. This proves sign-in, model list and a plain call |
+| 1 | **ChatGPT:** `antar setup`, Quick Setup, choose ChatGPT | The browser shows "Antar"; after approval the terminal lists `Connected. Using <model>` and then asks for your CV and lists `Filled from your CV:`. Compare the values with the CV. This proves sign-in, model list and a plain call |
 | 2 | **Gmail:** enter a wrong app password, then the right one | The wrong one is refused at once; then a test email arrives |
 | 3 | **LinkedIn:** sign in inside the window that opens | The window closes, one test search runs, and the terminal says `The search works.` |
 | 4 | Turn the schedule off for now: `antar schedule off` | `The schedule is off.` |
@@ -42,7 +42,7 @@ If a real post uses up the one email first, the friend's post waits as "pending"
 On Linux, macOS and Windows, with an empty `~/.antar`, once in English and once in Arabic:
 
 1. `antar ui` opens the browser. The address has no token after loading. From another device, `http://<this computer>:8765` does not answer.
-2. Go through the setup with real accounts: CV, ChatGPT (and once Claude), Gmail with a test email, LinkedIn. The LinkedIn window opens and the page says that it waits.
+2. Go through the setup with real accounts: ChatGPT (and once Claude), CV, Gmail with a test email, LinkedIn. The LinkedIn window opens and the page says that it waits. After the CV upload the fields fill themselves; each filled one is marked and correct.
 3. In Arabic, the whole page reads from right to left and has no English sentences.
 4. Repeat check 5 with asking turned on: `antar run` sends nothing. The email appears under "Waiting for approval". Add an invented number: it is refused. Correct it and approve: it arrives, and appears under "Applied".
 5. Turn on "Tailor my CV to each job" and repeat step 4. "View CV" opens the PDF in Chrome, Firefox and Safari. Send one tailored and one original CV, and compare the attachments with the downloads under "Applied". Click "Download CV for this job" on an "Apply yourself" post, twice: the second time is immediate.

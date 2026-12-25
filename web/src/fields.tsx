@@ -72,11 +72,12 @@ export function Notice({ look = "info", children }: { look?: keyof typeof NOTICE
   );
 }
 
-type FieldProps = { label: string; hint?: string; error?: string; multiline?: boolean };
+type FieldProps = { label: string; hint?: string; mark?: string | false; error?: string; multiline?: boolean };
 
 export function Field({
   label,
   hint,
+  mark,
   error,
   multiline,
   ...props
@@ -86,7 +87,7 @@ export function Field({
     id,
     dir: "auto",
     "aria-invalid": !!error,
-    "aria-describedby": hint || error ? `${id}-note` : undefined,
+    "aria-describedby": hint || mark || error ? `${id}-note` : undefined,
     className: `${INPUT} ${multiline ? "field-sizing-content max-h-128 min-h-24 leading-relaxed" : ""} ${error ? "border-bad" : "border-control/60 hover:border-control"}`,
     ...props,
   };
@@ -96,10 +97,11 @@ export function Field({
         {label}
       </label>
       {multiline ? <textarea rows={4} {...shared} /> : <input {...shared} />}
-      {(error || hint) && (
-        <p id={`${id}-note`} className={`mt-1 text-sm ${error ? "text-bad" : "text-muted"}`}>
-          {error || hint}
-        </p>
+      {(error || hint || mark) && (
+        <div id={`${id}-note`} className="mt-1 text-sm">
+          {mark && <p className="text-warn">{mark}</p>}
+          {(error || hint) && <p className={error ? "text-bad" : "text-muted"}>{error || hint}</p>}
+        </div>
       )}
     </div>
   );
