@@ -4,7 +4,7 @@ Otherwise decide what to do with every post.
 
 DECIDE
 - skip: not a hiring post, job seeker, course or ad, list of unrelated roles, "comment your email" bait, wrong role, seniority clearly above the candidate's years, excluded country, or remote limited to a place the candidate is not in.
-- link: fits, but needs Easy Apply, a form, a careers page or a DM, or has no usable email.
+- link: fits, but needs Easy Apply, a form, a careers page or a DM, or has no usable email. Put the link to apply in apply_url, copied exactly from the post, and never in the reason.
 - send_email: fits, and one of the post's listed emails is where applications should go. If the post has several roles, use the best fit.
 Record all skip and link decisions together in one record_decisions call.
 

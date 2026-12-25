@@ -2,10 +2,12 @@
 
 import hashlib
 import re
+from urllib.parse import quote_plus
 
 from antar.config import Config
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+_URL = re.compile(r"https?://[^\s<>\"]+", re.I)
 _AGE = re.compile(r"^(\d+[smhdw])\s*•")
 _NOISE = re.compile(
     r"^(Follow|… more|\u200b|\d+|Are these results helpful\?|Your feedback helps us improve search results|"
@@ -50,6 +52,24 @@ def parse_posts(text: str) -> list[dict]:
             post = {"author": lines[0], "headline": headline, "age": age, "body": body}
             posts.append({**post, "key": post_key(lines[0], body)})
     return posts
+
+
+def links_by_key(urns: list[tuple[str, str]]) -> dict[str, str]:
+    """Permalinks of the posts that name their own URN on the page."""
+    return {
+        post["key"]: f"https://www.linkedin.com/feed/update/{urn}" for text, urn in urns for post in parse_posts(text)
+    }
+
+
+def search_link(author: str, body: str) -> str:
+    """A LinkedIn search that finds a post without a permalink."""
+    words = body.replace('"', " ").split()[:8]
+    return f"https://www.linkedin.com/search/results/content/?keywords={quote_plus(' '.join([author, *words]))}"
+
+
+def has_url(body: str, url: str) -> bool:
+    """True only for a complete address in the post, with or without the punctuation after it."""
+    return any(url in (found, found.rstrip(".,;:!?)]}'*،؛؟")) for found in _URL.findall(body))
 
 
 def match_link(post: dict, slugs: list[str]) -> str:

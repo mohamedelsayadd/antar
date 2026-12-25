@@ -10,7 +10,7 @@ export const CONFIG: Config = {
   graduation_year: "", grade: "", gpa: "", current_company: "", current_title: "", current_start: "",
   years_experience: 2, current_salary: "", expected_salary: "", job_titles: ["AI Engineer"], countries: ["Egypt"],
   remote: true, excluded_countries: [], queries: ['hiring "AI Engineer"'], max_queries: 5, max_pages: 2,
-  max_emails_per_day: 15, active_hours: [8, 23], report_time: "23:30", headless: false, llm_provider: "chatgpt",
+  max_emails_per_day: 15, active_hours: [8, 23], report_time: "23:30", llm_provider: "chatgpt",
   llm_model: "gpt-a", accepted_risks: true, ask_before_applying: true, notes: "",
 };
 
@@ -21,7 +21,7 @@ export const STATE: State = {
 
 export const POST: Post = {
   key: "k1", company: "Nile Labs", role: "AI Engineer", author: "Mona", text: "We are hiring. hr@x.com",
-  link: "https://www.linkedin.com/posts/x", to: "hr@x.com", subject: "AI Engineer", body: "Hello",
+  link: "https://www.linkedin.com/posts/x", apply_url: "", to: "hr@x.com", subject: "AI Engineer", body: "Hello",
   reason: "Same stack", approval: "waiting", sent_at: null, expires_at: "2026-12-27T10:00:00+00:00",
 };
 

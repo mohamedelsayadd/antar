@@ -3,7 +3,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 
-from antar import config, db, linkedin, wizard
+from antar import config, db, linkedin, posts, wizard
 
 POSTS = "".join(f"<div>Feed post<br>Author {n}<br>1h •<br>We are hiring AI Engineer {n}</div>" for n in range(4))
 MORE = """<button onclick="fetch('/flagship-web/rsc-action/actions/pagination?n=1').then(r => r.text())
@@ -22,7 +22,7 @@ def context(tmp_path_factory):
     """One real browser for the whole file; it can reach nothing outside the fake site."""
     patch = pytest.MonkeyPatch()
     patch.setattr(config, "HOME", tmp_path_factory.mktemp("browser-home"))
-    with linkedin.open_browser(headless=True) as context:
+    with linkedin.open_browser() as context:
         yield context
     patch.undo()
 
@@ -59,7 +59,7 @@ def test_search_reads_posts_and_links_within_the_click_budget(site):
         "content_type": "application/octet-stream",
         "body": f'"https:\\u002F\\u002Fwww.linkedin.com\\u002Fposts\\u002F{SLUG}"',
     }
-    text, slugs = linkedin.search_posts(page, 'hiring "AI Engineer"', max_pages=1)
+    text, _, slugs = linkedin.search_posts(page, 'hiring "AI Engineer"', max_pages=1)
     assert text.count("Feed post") == 4 + 5 and "Loaded later" in text and "Talent Solutions" not in text
     assert slugs == [SLUG]
     assert sum("pagination" in url for url in requests) == 5
@@ -119,8 +119,28 @@ def test_a_post_quoting_the_warning_is_not_a_block(site):
     page, pages, _ = site
     quote = "<div>Feed post<br>Sam<br>My search activity on your account has been paused story</div>"
     pages[SEARCH] = {"body": html(f"<main>{POSTS}{quote}</main>")}
-    text, _ = linkedin.search_posts(page, "q", max_pages=1)
+    text, _, _ = linkedin.search_posts(page, "q", max_pages=1)
     assert text.count("Feed post") == 5
+
+
+def test_posts_are_paired_with_their_own_urn(site):
+    page, pages, _ = site
+    urn = "urn:li:activity:730000000000000000"
+
+    def result(n, inner="", attributes=""):
+        return f"<div {attributes}>Feed post<br>Author {n}<br>1h •<br><p>Hiring AI Engineer {n}</p>{inner}</div>"
+
+    pages[SEARCH] = {"body": html(
+        "<main><p>Results</p><section>"
+        + result(1, attributes=f'data-urn="{urn}1"')
+        + result(2, inner=f'<i data-id="{urn}2"></i><i data-urn="urn:li:fsd_profile:x"></i>')
+        + result(3)
+        + result(4, inner=f'<div data-urn="{urn}8">quoted</div>', attributes=f'data-urn="{urn}4"')
+        + "</section></main>"
+    )}  # fmt: skip
+    text, urns, _ = linkedin.search_posts(page, "q", max_pages=1)
+    links = posts.links_by_key(urns)
+    assert [links.get(post["key"], "")[-1:] for post in posts.parse_posts(text)] == ["1", "2", "", ""]
 
 
 def test_only_linkedin_hosts():

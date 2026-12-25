@@ -5,9 +5,9 @@ from antar import config, schedule, steps
 
 
 def test_update_saves_and_normalises(cfg):
-    steps.update({"name": "Mona", "years_experience": 3, "headless": True})
+    steps.update({"name": "Mona", "years_experience": 3})
     saved = config.load()
-    assert (saved.name, saved.years_experience, saved.headless) == ("Mona", 3.0, True)
+    assert (saved.name, saved.years_experience) == ("Mona", 3.0)
 
 
 @pytest.mark.parametrize(

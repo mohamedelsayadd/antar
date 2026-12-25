@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS posts (
   age        TEXT NOT NULL DEFAULT '',
   body       TEXT NOT NULL,             -- full text; tool calls are validated against it
   link       TEXT NOT NULL DEFAULT '',
+  apply_url  TEXT NOT NULL DEFAULT '',  -- where to apply; always copied from the post
   query      TEXT NOT NULL,
   role       TEXT NOT NULL DEFAULT '',
   company    TEXT NOT NULL DEFAULT '',
@@ -47,7 +48,7 @@ def connect() -> Iterator[sqlite3.Connection]:
     try:
         conn.row_factory = sqlite3.Row
         conn.executescript(SCHEMA)
-        _add_approval(conn)
+        _add_columns(conn)
         if is_new:
             path.chmod(0o600)
         yield conn
@@ -55,16 +56,17 @@ def connect() -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
-def _add_approval(conn: sqlite3.Connection) -> None:
-    """Databases from before v0.3 lack this column."""
+def _add_columns(conn: sqlite3.Connection) -> None:
+    """Databases from before v0.3 lack `approval`, and from before v0.3.2 `apply_url`."""
 
-    def is_missing() -> bool:
-        return "approval" not in {row["name"] for row in conn.execute("PRAGMA table_info(posts)")}
+    def missing() -> list[str]:
+        present = {row["name"] for row in conn.execute("PRAGMA table_info(posts)")}
+        return [name for name in ("approval", "apply_url") if name not in present]
 
-    if is_missing():
+    if missing():
         conn.execute("BEGIN IMMEDIATE")
-        if is_missing():  # another process may have been faster
-            conn.execute("ALTER TABLE posts ADD COLUMN approval TEXT NOT NULL DEFAULT ''")
+        for name in missing():  # another process may have been faster
+            conn.execute(f"ALTER TABLE posts ADD COLUMN {name} TEXT NOT NULL DEFAULT ''")
         conn.execute("COMMIT")
 
 

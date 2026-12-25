@@ -30,7 +30,6 @@ export type Config = {
   max_emails_per_day: number;
   active_hours: number[];
   report_time: string;
-  headless: boolean;
   llm_provider: "chatgpt" | "claude";
   llm_model: string;
   accepted_risks: boolean;
@@ -57,6 +56,7 @@ export type Post = {
   author: string;
   text: string;
   link: string;
+  apply_url: string;
   to: string;
   subject: string;
   body: string;
