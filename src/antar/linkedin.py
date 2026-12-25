@@ -13,13 +13,15 @@ import subprocess
 import sys
 import threading
 import time
+from asyncio.subprocess import Process
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from urllib.parse import quote_plus, urlsplit
+from weakref import WeakSet
 
 from patchright.sync_api import Browser, BrowserContext, Error, Page, Playwright, Request, Response, sync_playwright
 
-from antar import config
+from antar import config, window
 
 HOME_URL = "https://www.linkedin.com/feed/"
 LOGIN_URL = "https://www.linkedin.com/login"
@@ -71,6 +73,7 @@ _FOOTER = [
 ]
 
 logger = logging.getLogger(__name__)
+_stopped: WeakSet = WeakSet()  # the drivers that a time limit has ended
 
 
 class SessionExpired(Exception):
@@ -85,6 +88,10 @@ class TimedOut(Error):
     """A step took too long, so its browser was closed."""
 
 
+def _driver(target: Playwright | Browser | BrowserContext | Page) -> Process:
+    return target._impl_obj._connection._transport._proc  # there is no public way to it
+
+
 @contextmanager
 def time_limit(target: Playwright | Browser | BrowserContext | Page, seconds: float, step: str) -> Iterator[None]:
     """Stop the browser if the step takes longer.
@@ -92,14 +99,20 @@ def time_limit(target: Playwright | Browser | BrowserContext | Page, seconds: fl
     Many Playwright calls wait forever, and only the thread that waits may use Playwright. So a timer ends the driver
     process: the waiting call then fails, and the browser closes because its driver is gone.
     """
-    driver = target._impl_obj._connection._transport._proc  # there is no public way to it
+    driver = _driver(target)
     timed_out = threading.Event()
 
     def stop() -> None:
         timed_out.set()
+        _stopped.add(driver)
         logger.warning("%s took longer than %g s; stopping the browser", step, seconds)
-        with suppress(ProcessLookupError):
-            driver.kill()
+        try:
+            if sys.platform == "win32":  # Chromium could live on for a moment and keep the profile
+                command = ["taskkill", "/T", "/F", "/PID", str(driver.pid)]
+                subprocess.run(command, timeout=10, **window.hidden())
+        finally:
+            with suppress(ProcessLookupError):
+                driver.kill()
 
     timer = threading.Timer(seconds, stop)
     timer.daemon = True
@@ -185,7 +198,10 @@ def open_browser(headless: bool = True) -> Iterator[BrowserContext]:
             try:
                 with _logged("Closing the browser"), time_limit(context, CLOSE_LIMIT, "Closing the browser"):
                     context.close()
-            except Error as e:  # what was read is still good
+            except Exception as e:  # what was read is still good
+                # A driver that is gone gives a plain Exception until Playwright has noticed its end (seen on Windows).
+                if not isinstance(e, Error) and _driver(context) not in _stopped:
+                    raise
                 logger.info("The browser did not close normally: %s", e)
 
 
