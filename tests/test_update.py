@@ -9,6 +9,7 @@ from pathlib import Path
 import httpx
 import pytest
 
+from antar import __main__ as cli
 from antar import config, db, helper, update, window
 
 
@@ -184,3 +185,50 @@ def test_hidden_programs_have_no_console_on_windows(monkeypatch):
     monkeypatch.setattr(window.sys, "platform", "win32")
     monkeypatch.setattr(window.subprocess, "CREATE_NO_WINDOW", 0x08000000, raising=False)
     assert window.hidden()["creationflags"] == 0x08000000
+
+
+# Uninstall
+
+
+@pytest.fixture
+def steps(home, monkeypatch):
+    """What an uninstall does before the helper starts, in order."""
+    config.ensure_home()
+    done = []
+    monkeypatch.setattr(window, "is_running", lambda: False)
+    monkeypatch.setattr(update.schedule, "turn_off", lambda: done.append("schedule"))
+    monkeypatch.setattr(update.shortcut, "remove", lambda: done.append("icon"))
+    monkeypatch.setattr(update.subprocess, "run", lambda command, **options: done.append(command[2:]))
+    return done
+
+
+@pytest.mark.parametrize("answer,deleted", [("", False), ("n", False), ("y", True)])
+def test_uninstall_asks_about_the_data(tool, steps, home, monkeypatch, answer, deleted):
+    questions = []
+    monkeypatch.setattr("builtins.input", lambda question: questions.append(question) or answer)
+    monkeypatch.setattr(update.sys, "platform", "win32")  # does not wait for the helper
+    monkeypatch.setattr(update, "_base_python", lambda: Path(sys.executable))
+    assert cli.main(["uninstall"]) == 0
+    assert "[y/N]" in questions[0] and steps == ["schedule", "icon", ["patchright", "uninstall"]]
+    job = tool[0]
+    assert job["commands"] == [["/bin/uv", "tool", "uninstall", "antar-agent"]]
+    assert job["delete"] is deleted and (str(home) in job["messages"][0]) is not deleted
+
+
+@pytest.mark.parametrize("name", ["lock", "tick"])
+def test_uninstall_changes_nothing_during_a_search(tool, steps, monkeypatch, name):
+    monkeypatch.setattr("builtins.input", lambda question: "y")
+    with config.lock(name):
+        assert cli.main(["uninstall"]) == 1
+    assert steps == [] and tool == []
+
+
+@pytest.mark.parametrize("delete", [False, True])
+def test_the_helper_keeps_or_deletes_the_data(home, tmp_path, capfd, delete):
+    config.write_private("cv.pdf", b"cv")
+    messages = ("Removed", "Not removed")
+    process = update.start_helper([write(tmp_path / "done", "1")], delete=delete, messages=messages)
+    process.stdin.close()
+    assert process.wait(20) == 0
+    assert (tmp_path / "done").exists() and (home / "cv.pdf").exists() is not delete
+    assert capfd.readouterr().out.strip() == "Removed"

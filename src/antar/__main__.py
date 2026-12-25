@@ -33,6 +33,7 @@ def build_parser() -> argparse.ArgumentParser:
     login.add_argument("service", choices=["chatgpt", "claude", "linkedin"])
     switch = commands.add_parser("schedule", help="turn the hourly search on or off")
     switch.add_argument("state", choices=["on", "off"])
+    commands.add_parser("uninstall", help="remove Antar, and your data if you want")
     commands.add_parser("tick", help="do what is due now (started by the schedule)")
     return parser
 
@@ -73,6 +74,13 @@ def show_ui(port: int, background: bool, resume: bool) -> None:
     from antar import ui
 
     ui.serve(port, background, resume)
+
+
+def uninstall() -> int:
+    from antar import update
+
+    answer = input("Also delete your data (CV, sign-ins, history)? [y/N] ")
+    return update.uninstall(delete_data=answer.strip().lower() in ("y", "yes"))
 
 
 def failed(command: str, message: str) -> int:
@@ -133,6 +141,8 @@ def main(argv: list[str] | None = None) -> int:
 
                 schedule.turn_on() if args.state == "on" else schedule.turn_off()
                 print(f"The schedule is {args.state}.")
+            case "uninstall":
+                return uninstall()
             case "tick":
                 tick()
             case "login":

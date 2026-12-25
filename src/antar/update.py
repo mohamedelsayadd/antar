@@ -1,4 +1,4 @@
-"""Look for a new version once a day, and install it."""
+"""Look for a new version once a day and install it, and remove Antar."""
 
 import json
 import logging
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import httpx
 
-from antar import config, db, window
+from antar import config, db, schedule, shortcut, window
 
 PACKAGE = "antar-agent"
 PYPI = f"https://pypi.org/pypi/{PACKAGE}/json"
@@ -125,3 +125,26 @@ def _uv_environment() -> dict[str, str]:
         for program in tool.get("entrypoints", []):
             environment["UV_TOOL_BIN_DIR"] = str(Path(program["install-path"]).parent)
     return environment
+
+
+def uninstall(delete_data: bool) -> int:
+    """Remove the schedule, the icons, the browser and the program. A search that is running stops this at the start."""
+    window.stop()
+    with config.lock("tick"), config.lock():
+        schedule.turn_off()
+        shortcut.remove()
+        subprocess.run([sys.executable, "-m", "patchright", "uninstall"], capture_output=True)
+    uv = find_uv() if _receipt().exists() else None
+    kept = "" if delete_data else f" Your data is still in {config.HOME}."
+    manual = f"uv tool uninstall {PACKAGE}"
+    failed = f"The schedule and the icon are removed, but not the program. Run: {manual}"
+    logging.shutdown()
+    process = start_helper(
+        commands=[[uv, "tool", "uninstall", PACKAGE]] if uv else [],
+        delete=delete_data,
+        messages=(f"Antar is removed.{kept} uv was kept, because other programs may use it." if uv else failed, failed),
+    )
+    if sys.platform == "win32":  # the program cannot be removed before this process ends
+        return 0
+    process.stdin.close()
+    return process.wait()
