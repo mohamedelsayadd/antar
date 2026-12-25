@@ -1,8 +1,8 @@
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { expect, test } from "vitest";
 import ar from "./ar.json";
-import { CONFIG, fakeApi, goTo, open, POST, STATE, STATUS } from "./testing";
+import { CONFIG, fakeApi, goTo, open, POST, STATE, STATS, STATUS } from "./testing";
 
 const NAMES = /antar ui|antar\.log|ChatGPT|Claude|Anthropic|API|Gmail|Google|PDF|Pro|Max/g;
 
@@ -30,6 +30,7 @@ test("home and the lists have no English text", async () => {
       last_result: { counts: { applied: 1, pending: 1, link: 1, skipped: 1, failed: 1 }, warnings: 1 },
       next_run: "2999-01-01T00:00:00+00:00",
     },
+    "GET /stats?days=7": { ...STATS, days: STATS.days.map((day) => ({ ...day, applied: 1, link: 1, skipped: 1 })) },
     "GET /update": { current: "0.5.0", latest: "0.6.0", available: true, failed: true },
     "GET /task": { name: "cv-k1", state: "running", link: "", result: {}, error: null },
     "GET /posts?list=waiting&page=1": {
@@ -41,6 +42,7 @@ test("home and the lists have no English text", async () => {
   });
   open("ar");
   await screen.findByText(ar["problem.llm"]);
+  fireEvent.focus(await screen.findByRole("group")); // with the numbers of a day
   expect(untranslated()).toEqual([]);
   await goTo(ar["tab.waiting"]);
   await screen.findAllByRole("button", { name: ar["action.approve"] });

@@ -26,6 +26,10 @@
   --color-bad-bg: #fef3f2;
   --color-badge: #e0a526;
   --color-on-badge: #14213a;
+  --color-hero: #14234a;
+  --color-on-hero: #ffffff;
+  --color-hero-muted: #bccae2;
+  --color-hero-on: #6ee7b7;
   --color-chart-applied: #e0a526;
   --color-chart-applied-edge: #946200;
   --color-chart-link: #1b3a6b;
@@ -88,5 +92,13 @@
       animation-duration: 0.01ms !important;
       animation-iteration-count: 1 !important;
     }
+  }
+}
+
+/* A picture that disappears into the panel, on the side where the text begins. */
+@utility fade-start {
+  mask-image: linear-gradient(to right, transparent, black 60%);
+  &:dir(rtl) {
+    mask-image: linear-gradient(to left, transparent, black 60%);
   }
 }

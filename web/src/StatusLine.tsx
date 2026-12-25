@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type State, type Status } from "./api";
-import { Button, Card, Notice } from "./fields";
+import { Button, Notice } from "./fields";
 import { type Key, useLanguage } from "./i18n";
+import { Icon } from "./icons";
 
 const COUNTS = ["applied", "pending", "link", "skipped", "failed"] as const;
 
@@ -27,38 +28,38 @@ export function useStatus() {
 
 const isPaused = ({ cooldown_until }: Status) => !!cooldown_until && new Date(cooldown_until) > new Date();
 
-type Search = { start: () => void; running: boolean; busy: boolean };
+export type Search = { start: () => void; running: boolean; busy: boolean };
 
+/** Stands on the dark panel of the Home screen. */
 export function StatusLine({ status, search }: { status: Status; search: Search }) {
   const { t, date } = useLanguage();
   const isRunning = search.running || status.running;
   const isSoon = !!status.next_run && new Date(status.next_run) <= new Date();
 
   return (
-    <Card>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <p className="font-semibold">
-            <span aria-hidden className={`me-2 inline-block size-3 rounded-full ${status.schedule ? "bg-good" : "bg-control"}`} />
-            {t(status.schedule ? "status.on" : "status.off")}
-          </p>
-          <p role="status">
-            {isRunning
-              ? t("status.running")
-              : status.last_run
-                ? t("status.last", { date: date(status.last_run) })
-                : t("status.never")}
-          </p>
-          {!isRunning && status.last_result && <Result {...status.last_result} />}
-          {!isRunning && !isPaused(status) && status.next_run && (
-            <p>{isSoon ? t("status.next_soon") : t("status.next", { date: date(status.next_run) })}</p>
-          )}
-        </div>
-        <Button onClick={search.start} disabled={search.busy || isRunning}>
-          {t(isRunning ? "status.running" : "status.run")}
-        </Button>
+    <>
+      <div className="space-y-1 text-sm text-hero-muted">
+        <p className="mb-2 flex items-center gap-2.5 text-base font-medium text-on-hero">
+          <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${status.schedule ? "bg-hero-on" : "bg-hero-muted"}`} />
+          {t(status.schedule ? "status.on" : "status.off")}
+        </p>
+        <p role="status">
+          {isRunning
+            ? t("status.running")
+            : status.last_run
+              ? t("status.last", { date: date(status.last_run) })
+              : t("status.never")}
+        </p>
+        {!isRunning && status.last_result && <Result {...status.last_result} />}
+        {!isRunning && !isPaused(status) && status.next_run && (
+          <p>{isSoon ? t("status.next_soon") : t("status.next", { date: date(status.next_run) })}</p>
+        )}
       </div>
-    </Card>
+      <Button look="gold" onClick={search.start} disabled={search.busy || isRunning}>
+        <Icon name="search" className="size-4" />
+        {t(isRunning ? "status.running" : "status.run")}
+      </Button>
+    </>
   );
 }
 
@@ -81,7 +82,7 @@ function Result({ counts, warnings }: NonNullable<Status["last_result"]>) {
   return (
     <>
       <p>{parts.length ? parts.join(" · ") : t("count.none")}</p>
-      {warnings > 0 && <p className="text-warn">{t("count.warnings", { number: warnings })}</p>}
+      {warnings > 0 && <p className="text-badge">{t("count.warnings", { number: warnings })}</p>}
     </>
   );
 }

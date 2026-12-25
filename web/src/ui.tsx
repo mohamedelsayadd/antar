@@ -23,7 +23,7 @@ export function Badge({ look = "neutral", icon, children }: { look?: keyof typeo
 }
 
 /** One number that leads to its list. */
-export function Stat({ icon, href, label, note, value }: { icon: IconName; href: string; label: string; note: string; value?: number }) {
+export function Stat({ icon, href, label, note, value }: { icon: IconName; href: string; label: string; note: string; value?: number | string }) {
   return (
     <a
       href={href}
@@ -65,7 +65,7 @@ export function EmptyState({ icon, image, title, text }: { icon?: IconName; imag
   );
 }
 
-const Bone = ({ className }: { className: string }) => (
+export const Bone = ({ className }: { className: string }) => (
   <span className={`block animate-pulse rounded-md bg-subtle ${className}`} />
 );
 

@@ -38,10 +38,16 @@ export function useLanguage() {
     return key in dictionary ? t(key as Key, { value }) : undefined;
   }
 
+  const locale = language === "ar" ? "ar-EG-u-nu-latn" : "en-GB"; // the texts use the digits 0-9 too
+
   function date(iso: string): string {
-    const locale = language === "ar" ? "ar-EG-u-nu-latn" : "en-GB"; // the texts use the digits 0-9 too
     return new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(iso));
   }
 
-  return { language, setLanguage, t, fromCode, date };
+  /** For a day without a time. At noon it is the same day in every timezone and on days when the clock changes. */
+  function day(date: string, format: Intl.DateTimeFormatOptions): string {
+    return new Intl.DateTimeFormat(locale, format).format(new Date(`${date}T12:00`));
+  }
+
+  return { language, setLanguage, t, fromCode, date, day };
 }

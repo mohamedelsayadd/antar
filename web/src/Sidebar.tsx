@@ -45,7 +45,7 @@ export function Layout({ nav, width = "medium", children }: LayoutProps) {
       <aside
         id="sidebar"
         onClick={(event) => (event.target as Element).closest("a") && setIsOpen(false)}
-        className={`fixed inset-y-0 start-0 z-40 flex w-72 flex-col gap-6 overflow-y-auto border-e border-line bg-surface p-4 md:w-60 max-md:transition-all max-md:duration-200 ${
+        className={`fixed inset-y-0 start-0 z-40 flex w-72 flex-col gap-6 overflow-y-auto border-e border-line bg-surface p-3 pt-4 md:w-64 max-md:transition-all max-md:duration-200 ${
           isOpen ? "max-md:shadow-float" : "max-md:invisible max-md:-translate-x-full max-md:rtl:translate-x-full"
         }`}
       >
@@ -65,8 +65,8 @@ export function Layout({ nav, width = "medium", children }: LayoutProps) {
         <Preferences />
       </aside>
       {isOpen && <div className="fixed inset-0 z-30 bg-black/40 md:hidden" onClick={() => setIsOpen(false)} />}
-      <div inert={isOpen} className="min-h-dvh md:ps-60">
-        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-line bg-surface px-4 md:hidden">
+      <div inert={isOpen} className="min-h-dvh md:ps-64">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between border-b border-line bg-surface px-3 md:hidden">
           <Brand />
           <button
             ref={menuButton}
@@ -89,7 +89,7 @@ export function Layout({ nav, width = "medium", children }: LayoutProps) {
 function Brand() {
   const { t } = useLanguage();
   return (
-    <span className="flex items-center gap-2.5 px-1">
+    <span className="flex items-center gap-2.5 px-2">
       <img src="/logo.png" alt="" className="size-9" />
       <span className="text-lg font-semibold">{t("app.title")}</span>
     </span>
