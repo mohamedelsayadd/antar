@@ -61,7 +61,7 @@ export function UpdateNotice({ onUpdating }: { onUpdating: (isUpdating: boolean)
         {needsHelp && (
           <>
             <p>{t("update.manual")}</p>
-            <bdi dir="ltr" className="block overflow-x-auto rounded bg-white p-2 font-mono text-sm">
+            <bdi dir="ltr" className="block overflow-x-auto rounded bg-surface p-2 font-mono text-sm">
               {INSTALL}
             </bdi>
           </>

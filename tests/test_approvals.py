@@ -309,3 +309,74 @@ def test_the_lists_say_which_cv_there_is(cfg, tailored):
     cfg.tailor_cv = False
     assert kinds() == {"d1": "", "d2": ""}
     assert kinds("applied") == {"d0": "tailored"}  # what was sent stays known
+
+
+# The numbers of the Home screen
+
+
+@pytest.fixture
+def add(home):
+    """Store a post with a status and the times that decide its day."""
+
+    def add(status, updated="2026-12-25T10:00:00+00:00", sent=None, **values):
+        with db.connect() as conn:
+            key = f"s{conn.execute('SELECT count(*) FROM posts').fetchone()[0]}"
+            db.add_post(conn, post(key), status)
+            db.update_post(conn, key, sent_at=sent, **values)
+            conn.execute("UPDATE posts SET updated_at = ? WHERE key = ?", (updated, key))
+
+    return add
+
+
+@pytest.fixture
+def today(cairo, monkeypatch):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            moment = datetime(2026, 12, 25, 22, 30, tzinfo=UTC)  # already the 26th in Cairo
+            return moment.astimezone(tz) if tz else moment.astimezone().replace(tzinfo=None)
+
+    monkeypatch.setattr(approvals, "datetime", Clock)
+
+
+def test_stats_use_local_days(add, today):
+    add("applied", sent="2026-12-24T21:59:59+00:00")  # one second before midnight in Cairo
+    add("applied", sent="2026-12-24T22:00:00+00:00")
+    add("link", updated="2026-12-25T22:00:00+00:00")
+    add("skipped", updated="2026-12-19T22:00:00+00:00")
+    add("skipped", updated="2026-12-19T21:59:59+00:00")  # the day before the first one
+    days = {day.pop("date"): day for day in approvals.stats(7)["days"]}
+    assert list(days) == [f"2026-12-{n}" for n in range(20, 27)]
+    assert days["2026-12-24"] == {"applied": 1, "link": 0, "skipped": 0}
+    assert days["2026-12-25"]["applied"] == 1
+    assert days["2026-12-26"] == {"applied": 0, "link": 1, "skipped": 0}
+    assert days["2026-12-20"]["skipped"] == 1 and sum(day["skipped"] for day in days.values()) == 1
+
+
+def test_stats_of_thirty_days(add, today):
+    for sent in ("2026-11-27T10:00:00+00:00", "2026-11-26T10:00:00+00:00", "2026-12-19T10:00:00+00:00",
+                 "2026-12-20T10:00:00+00:00", "2027-01-05T10:00:00+00:00"):  # fmt: skip
+        add("applied", sent=sent)
+    add("link", updated="2026-01-01T10:00:00+00:00")
+    found = approvals.stats(30)
+    assert (len(found["days"]), found["days"][0]["date"]) == (30, "2026-11-27")
+    assert sum(day["applied"] for day in found["days"]) == 3
+    assert found["applied_week"] == approvals.stats(7)["applied_week"] == 1
+    assert found["link"] == 1  # all of them, like the list
+
+
+def test_stats_count_only_what_was_decided(add):
+    now = db.iso(datetime.now(UTC))
+    add("failed", updated=now, sent=now)  # it may not have arrived
+    add("pending", updated=now, approval="waiting")
+    add("pending", updated=now, approval="approved")
+    add("new", updated=now)
+    found = approvals.stats(7)
+    assert all(day["applied"] == day["link"] == day["skipped"] == 0 for day in found["days"])
+    assert (found["applied_week"], found["waiting"], found["link"]) == (0, 1, 0)
+
+
+def test_a_rejected_draft_counts_on_the_day_of_the_decision(cfg, drafts):
+    set_time("d0", "found_at", days=2)
+    approvals.reject(cfg, "d0")
+    assert approvals.stats(7)["days"][-1]["skipped"] == 1

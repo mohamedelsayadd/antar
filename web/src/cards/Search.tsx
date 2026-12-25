@@ -32,7 +32,7 @@ export function Search({ full = true, ...props }: CardProps & { full?: boolean }
       ) : (
         <ul className="space-y-2">
           {queries.map((query) => (
-            <li key={query} className="rounded-lg bg-slate-50 px-3 py-2">
+            <li key={query} className="rounded-lg bg-subtle px-3 py-2">
               <bdi>{query}</bdi>
             </li>
           ))}

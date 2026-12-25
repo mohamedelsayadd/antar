@@ -79,6 +79,25 @@ def page(cfg: Config, name: str, number: int) -> dict[str, object]:
     return {"items": [_view(cfg, row) for row in rows], "total": total}
 
 
+def stats(days: int) -> dict[str, object]:
+    """The numbers of the Home screen. Days are local days, oldest first, and the last one is today."""
+    today = datetime.now().date()
+    shown = [(today - timedelta(days=ago)).isoformat() for ago in reversed(range(days))]
+    counts = {day: {"applied": 0, "link": 0, "skipped": 0} for day in shown}
+    with db.connect() as conn:
+        for row in db.per_day(conn, today - timedelta(days=days - 1)):
+            if row["day"] in counts:  # not if the clock was ahead
+                counts[row["day"]][row["status"]] = row["number"]
+        waiting = db.waiting(conn)
+        link = conn.execute("SELECT count(*) FROM posts WHERE status = 'link'").fetchone()[0]
+    return {
+        "days": [{"date": day, **numbers} for day, numbers in counts.items()],
+        "applied_week": sum(counts[day]["applied"] for day in shown[-7:]),
+        "waiting": waiting,
+        "link": link,
+    }
+
+
 def _view(cfg: Config, row: sqlite3.Row) -> dict[str, object]:
     names = ("key", "company", "role", "author", "apply_url", "subject", "reason", "status", "approval", "sent_at")
     expires = datetime.fromisoformat(row["updated_at"]) + timedelta(days=cfg.pending_max_days)

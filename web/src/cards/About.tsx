@@ -14,7 +14,7 @@ export function About(props: CardProps) {
         <TextInput form={form} name="country" />
       </Columns>
       <ListInput form={form} name="job_titles" hint={t("hint.job_titles")} />
-      {props.onDone && props.state.missing.includes("cv") && <p className="text-slate-600">{t("cv.first")}</p>}
+      {props.onDone && props.state.missing.includes("cv") && <p className="text-muted">{t("cv.first")}</p>}
     </ConfigForm>
   );
 }

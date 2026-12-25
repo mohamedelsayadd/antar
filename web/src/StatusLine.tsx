@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, ApiError, type State, type Status } from "./api";
-import { Button, Card, ErrorNote, Notice } from "./fields";
+import { Button, Notice } from "./fields";
 import { type Key, useLanguage } from "./i18n";
-import { useTask } from "./task";
+import { Icon } from "./icons";
 
 const COUNTS = ["applied", "pending", "link", "skipped", "failed"] as const;
 
@@ -26,43 +26,53 @@ export function useStatus() {
   return { status, error, refresh };
 }
 
-export function StatusLine({ state, status, onRun }: { state: State; status: Status; onRun: () => void }) {
+const isPaused = ({ cooldown_until }: Status) => !!cooldown_until && new Date(cooldown_until) > new Date();
+
+export type Search = { start: () => void; running: boolean; busy: boolean };
+
+/** Stands on the dark panel of the Home screen. */
+export function StatusLine({ status, search }: { status: Status; search: Search }) {
   const { t, date } = useLanguage();
-  const search = useTask("run", "/run", onRun);
   const isRunning = search.running || status.running;
-  const isPaused = !!status.cooldown_until && new Date(status.cooldown_until) > new Date();
   const isSoon = !!status.next_run && new Date(status.next_run) <= new Date();
 
   return (
-    <Card>
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="space-y-1">
-          <p className="font-semibold">
-            <span aria-hidden className={`me-2 inline-block size-3 rounded-full ${status.schedule ? "bg-emerald-600" : "bg-slate-400"}`} />
-            {t(status.schedule ? "status.on" : "status.off")}
-          </p>
-          <p role="status">
-            {isRunning
-              ? t("status.running")
-              : status.last_run
-                ? t("status.last", { date: date(status.last_run) })
-                : t("status.never")}
-          </p>
-          {!isRunning && status.last_result && <Result {...status.last_result} />}
-          {!isRunning && !isPaused && status.next_run && (
-            <p>{isSoon ? t("status.next_soon") : t("status.next", { date: date(status.next_run) })}</p>
-          )}
-        </div>
-        <Button onClick={search.start} disabled={search.busy || isRunning}>
-          {t(isRunning ? "status.running" : "status.run")}
-        </Button>
+    <>
+      <div className="space-y-1 text-sm text-hero-muted">
+        <p className="mb-2 flex items-center gap-2.5 text-base font-medium text-on-hero">
+          <span aria-hidden className={`size-2.5 shrink-0 rounded-full ${status.schedule ? "bg-hero-on" : "bg-hero-muted"}`} />
+          {t(status.schedule ? "status.on" : "status.off")}
+        </p>
+        <p role="status">
+          {isRunning
+            ? t("status.running")
+            : status.last_run
+              ? t("status.last", { date: date(status.last_run) })
+              : t("status.never")}
+        </p>
+        {!isRunning && status.last_result && <Result {...status.last_result} />}
+        {!isRunning && !isPaused(status) && status.next_run && (
+          <p>{isSoon ? t("status.next_soon") : t("status.next", { date: date(status.next_run) })}</p>
+        )}
       </div>
-      <ErrorNote error={search.error} />
-      {isPaused && <Notice look="warning">{t("linkedin.paused", { date: date(status.cooldown_until) })}</Notice>}
+      <Button look="gold" onClick={search.start} disabled={search.busy || isRunning}>
+        <Icon name="search" className="size-4" />
+        {t(isRunning ? "status.running" : "status.run")}
+      </Button>
+    </>
+  );
+}
+
+/** What stops new applications from arriving, so that an empty list is not a mystery. */
+export function Problems({ state, status }: { state: State; status: Status }) {
+  const { t, date } = useLanguage();
+  return (
+    <>
+      {isPaused(status) && <Notice look="warning">{t("linkedin.paused", { date: date(status.cooldown_until) })}</Notice>}
       {state.llm === "expired" && <Problem text="problem.llm" card="llm" />}
       {state.linkedin === "expired" && <Problem text="problem.linkedin" card="linkedin" />}
       {!status.schedule && <Problem text="problem.schedule" card="schedule" />}
-    </Card>
+    </>
   );
 }
 
@@ -72,12 +82,11 @@ function Result({ counts, warnings }: NonNullable<Status["last_result"]>) {
   return (
     <>
       <p>{parts.length ? parts.join(" · ") : t("count.none")}</p>
-      {warnings > 0 && <p className="text-amber-800">{t("count.warnings", { number: warnings })}</p>}
+      {warnings > 0 && <p className="text-badge">{t("count.warnings", { number: warnings })}</p>}
     </>
   );
 }
 
-/** What stops new applications from arriving, so that an empty dashboard is not a mystery. */
 function Problem({ text, card }: { text: Key; card: string }) {
   const { t } = useLanguage();
   return (

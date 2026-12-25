@@ -1,16 +1,13 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { page } from "./api";
-import { fakeApi, open, POST, refuse, STATE, STATUS } from "./testing";
+import { fakeApi, goTo, open, POST, refuse, STATE, STATUS } from "./testing";
 
 const LIST = "GET /posts?list=waiting&page=1";
 const dashboard = { "GET /state": STATE, [LIST]: { items: [], total: 0 } };
 const click = async (name: string) => userEvent.click(await screen.findByRole("button", { name }));
 
-beforeEach(() => {
-  window.location.hash = "";
-});
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
@@ -42,7 +39,7 @@ test("a search that is due", async () => {
   expect(screen.getByText("No search yet.")).toBeTruthy();
 });
 
-test("Run now shows the result and loads the lists again", async () => {
+test("Run now shows the result, and the list is loaded again on any page", async () => {
   const task = { name: "run", state: "running", link: "", result: {}, error: null };
   let polls = 0;
   let isDone = false;
@@ -61,8 +58,12 @@ test("Run now shows the result and loads the lists again", async () => {
   open();
   await click("Run now");
   expect((await screen.findByRole("button", { name: "Searching now…" })) as HTMLButtonElement).toHaveProperty("disabled", true);
-  await screen.findByText("Nothing new was found.", {}, { timeout: 3000 });
-  await screen.findByRole("button", { name: "Approve and send" });
+  await goTo("Waiting for approval");
+  await screen.findByText(/^Nothing is waiting for you/);
+  await screen.findByRole("button", { name: "Approve and send" }, { timeout: 3000 });
+  expect(screen.getByText("The search is finished.")).toBeTruthy();
+  await goTo("Home");
+  expect(await screen.findByText("Nothing new was found.")).toBeTruthy();
   expect(calls.filter((c) => c.request === "POST /run")).toHaveLength(1);
 });
 
