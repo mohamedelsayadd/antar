@@ -4,6 +4,7 @@ import argparse
 import logging
 import sys
 import uuid
+from importlib.metadata import version
 
 from antar import config
 from antar.config import UserError
@@ -15,6 +16,7 @@ logger = logging.getLogger("antar")
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="antar", description="Finds LinkedIn hiring posts and applies by email.")
+    parser.add_argument("--version", action="version", version=version("antar-agent"))
     commands = parser.add_subparsers(dest="command", required=True, metavar="command")
     setup = commands.add_parser("setup", help="set up Antar, or change one step")
     setup.add_argument("step", nargs="?", choices=STEPS)

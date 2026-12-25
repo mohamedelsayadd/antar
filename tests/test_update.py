@@ -74,6 +74,7 @@ def tool(tmp_path, monkeypatch):
     (prefix / "uv-receipt.toml").write_text(f'[tool]\nentrypoints = [{{ name = "antar", install-path = {path} }}]\n')
     monkeypatch.setattr(update.sys, "prefix", str(prefix))
     monkeypatch.setattr(update, "find_uv", lambda: "/bin/uv")
+    monkeypatch.setattr(update.tempfile, "tempdir", str(tmp_path))  # the helper that would delete its copy never runs
     jobs = []
 
     def popen(command, **options):
