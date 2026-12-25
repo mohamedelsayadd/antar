@@ -43,10 +43,17 @@ def launchd_plist(command: list[str]) -> bytes:
     return plistlib.dumps({"Label": LABEL, "ProgramArguments": command, "StartInterval": MINUTES * 60})
 
 
-def powershell_script(command: list[str]) -> str:
-    def quoted(text: str) -> str:
-        return "'" + text.replace("'", "''") + "'"
+def powershell_quoted(text: str) -> str:
+    return "'" + text.replace("'", "''") + "'"
 
+
+def powershell_command(script: str) -> list[str]:
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode()
+    return ["powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded]
+
+
+def powershell_script(command: list[str]) -> str:
+    quoted = powershell_quoted
     program, *arguments = command
     return "\n".join([
         "$ErrorActionPreference = 'Stop'",
@@ -110,8 +117,7 @@ def _systemd_folder() -> Path:
 
 
 def _powershell(script: str) -> None:
-    encoded = base64.b64encode(script.encode("utf-16-le")).decode()
-    _call("powershell", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded)
+    _call(*powershell_command(script))
 
 
 def _call(*arguments: str) -> None:

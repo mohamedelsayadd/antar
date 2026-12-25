@@ -25,6 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
     window = commands.add_parser("open", help="open Antar in its own window, as its icon does")
     window.add_argument("--no-browser", action="store_true", help="only start it and print its address")
     commands.add_parser("stop", help="stop the page that runs in the background")
+    commands.add_parser("shortcut", help="create the Antar icon again")
     commands.add_parser("run", help="search and apply once, now")
     commands.add_parser("status", help="show the last run and the health of each login")
     login = commands.add_parser("login", help="sign in again")
@@ -111,6 +112,11 @@ def main(argv: list[str] | None = None) -> int:
 
                 window.stop()
                 print("Antar's page is closed. The schedule is not changed.")
+            case "shortcut":
+                from antar import shortcut
+
+                shortcut.create()
+                print("The Antar icon is in your menu, and on your desktop if you have one.")
             case "run":
                 run()
             case "status":

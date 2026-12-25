@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type State } from "./api";
-import logo from "./assets/logo.png";
 import { ErrorNote, Notice, useAction } from "./fields";
 import { useLanguage } from "./i18n";
 import { Dashboard } from "./pages/Dashboard";
@@ -43,7 +42,7 @@ export function App() {
     <>
       <header className="bg-navy text-white">
         <div className="mx-auto flex max-w-3xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3">
-          <img src={logo} alt="" className="size-10" />
+          <img src="/logo.png" alt="" className="size-10" />
           <span className="text-xl font-bold">{t("app.title")}</span>
           {state && !inSetup && (
             <nav className="flex gap-5">
