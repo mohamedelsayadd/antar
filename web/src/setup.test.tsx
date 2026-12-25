@@ -154,9 +154,10 @@ test("settings: errors are shown at the field, and other edits stay", async () =
     );
   await save("About you");
   expect(await screen.findByText("This is not an email address.")).toBeTruthy();
+  await userEvent.click(screen.getByLabelText("Tailor my CV to each job"));
   await save("Applying");
   await screen.findByText("Saved");
-  expect(calls.at(-1)?.body).toEqual({ ask_before_applying: true, notes: "no relocation" });
+  expect(calls.at(-1)?.body).toEqual({ ask_before_applying: true, tailor_cv: true, notes: "no relocation" });
   expect((email as HTMLInputElement).value).toBe("x");
 });
 

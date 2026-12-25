@@ -68,7 +68,9 @@ export function App() {
         )}
         {state && !inSetup && <Problems state={state} />}
         {state && !inSetup && hash === SETTINGS && <Settings state={state} onState={setState} onChange={refresh} />}
-        {state && !inSetup && hash !== SETTINGS && <Dashboard waiting={state.waiting} onDecision={refresh} />}
+        {state && !inSetup && hash !== SETTINGS && (
+          <Dashboard waiting={state.waiting} tailors={state.config.tailor_cv} onDecision={refresh} />
+        )}
       </main>
     </>
   );

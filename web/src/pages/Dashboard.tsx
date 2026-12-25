@@ -1,12 +1,16 @@
 import { useEffect, useState } from "react";
 import { api, type Decision, type ListName, type Post } from "../api";
 import { Button, ButtonLink, Card, ErrorNote, Field, Notice, useAction } from "../fields";
+import { Check } from "../form";
 import { type Key, useLanguage } from "../i18n";
+import { useTask } from "../task";
 
 const TABS: ListName[] = ["waiting", "applied", "link"];
 const PAGE_SIZE = 20;
 
-export function Dashboard({ waiting, onDecision }: { waiting: number; onDecision: () => void }) {
+type Props = { waiting: number; tailors: boolean; onDecision: () => void };
+
+export function Dashboard({ waiting, tailors, onDecision }: Props) {
   const { t } = useLanguage();
   const [tab, setTab] = useState<ListName>("waiting");
   const [page, setPage] = useState(1);
@@ -51,7 +55,7 @@ export function Dashboard({ waiting, onDecision }: { waiting: number; onDecision
           {list.items.length === 0 && <Card>{t(`empty.${tab}`)}</Card>}
           {list.items.map((post) =>
             tab !== "waiting" ? (
-              <PostCard key={post.key} post={post} list={tab} />
+              <PostCard key={post.key} post={post} list={tab} tailors={tailors} />
             ) : post.approval === "waiting" ? (
               <DraftCard key={post.key} post={post} onDecision={onDecision} />
             ) : (
@@ -121,7 +125,46 @@ function PostText({ post }: { post: Post }) {
   );
 }
 
-function PostCard({ post, list }: { post: Post; list: "applied" | "link" | "queued" }) {
+const cvAddress = (post: Post) => `/api/posts/${post.key}/cv`;
+
+/** The CV for a job that the user applies to themselves: written on the first click, then kept. */
+function JobCv({ post }: { post: Post }) {
+  const { t } = useLanguage();
+  const [isReady, setIsReady] = useState(post.cv === "tailored");
+  return isReady ? (
+    <div>
+      <ButtonLink look="plain" download href={cvAddress(post)}>
+        {t("post.write_cv")}
+      </ButtonLink>
+    </div>
+  ) : (
+    <WriteCv post={post} onDone={() => setIsReady(true)} />
+  );
+}
+
+function WriteCv({ post, onDone }: { post: Post; onDone: () => void }) {
+  const { t } = useLanguage();
+  const { start, running, busy, error } = useTask(`cv-${post.key}`, `/posts/${post.key}/cv`, () => {
+    const link = document.createElement("a");
+    link.href = cvAddress(post);
+    link.download = "";
+    link.click();
+    onDone();
+  });
+  return (
+    <div className="space-y-3">
+      <Button look="plain" onClick={start} disabled={busy}>
+        {t(running ? "action.working" : "post.write_cv")}
+      </Button>
+      {running && <Notice>{t("post.writing_cv")}</Notice>}
+      <ErrorNote error={error} />
+    </div>
+  );
+}
+
+type PostCardProps = { post: Post; list: "applied" | "link" | "queued"; tailors?: boolean };
+
+function PostCard({ post, list, tailors }: PostCardProps) {
   const { t, date, fromCode } = useLanguage();
   if (list === "link") {
     return (
@@ -131,6 +174,7 @@ function PostCard({ post, list }: { post: Post; list: "applied" | "link" | "queu
           {/^https?:\/\//i.test(post.apply_url) && <ButtonLink href={post.apply_url}>{t("post.apply")}</ButtonLink>}
           <PostLink post={post} />
         </div>
+        {tailors && <JobCv post={post} />}
         <PostText post={post} />
       </Card>
     );
@@ -145,6 +189,16 @@ function PostCard({ post, list }: { post: Post; list: "applied" | "link" | "queu
       <Line label="post.subject" value={post.subject} />
       <Quote text={post.body} />
       <p className="text-sm text-slate-600">{t("post.signature")}</p>
+      {list === "applied" && post.cv && (
+        <div className="flex flex-wrap items-center gap-3">
+          <ButtonLink look="plain" download href={cvAddress(post)}>
+            {t("post.sent_cv")}
+          </ButtonLink>
+          <span className="text-sm text-slate-600">
+            {t(post.cv === "tailored" ? "post.sent_tailored" : "post.sent_original")}
+          </span>
+        </div>
+      )}
     </Card>
   );
 }
@@ -153,12 +207,14 @@ function DraftCard({ post, onDecision }: { post: Post; onDecision: () => void })
   const { t, date, fromCode } = useLanguage();
   const [subject, setSubject] = useState(post.subject);
   const [body, setBody] = useState(post.body);
+  const [sendsOriginal, setSendsOriginal] = useState(false);
   const [decision, setDecision] = useState<Decision | "rejected" | null>(null);
   const { busy, error, run } = useAction();
 
   const approve = () =>
     run(async () => {
-      setDecision(await api<Decision>("POST", `/posts/${post.key}/approve`, { subject, body }));
+      const choice = post.cv === "tailored" ? { original_cv: sendsOriginal } : {};
+      setDecision(await api<Decision>("POST", `/posts/${post.key}/approve`, { subject, body, ...choice }));
       onDecision();
     });
   const reject = () =>
@@ -190,6 +246,17 @@ function DraftCard({ post, onDecision }: { post: Post; onDecision: () => void })
         onChange={(e) => setBody(e.target.value)}
         disabled={busy}
       />
+      {post.cv && (
+        <div className="space-y-3">
+          {post.cv !== "tailored" && <Notice>{t("post.no_tailored_cv")}</Notice>}
+          <ButtonLink look="plain" href={cvAddress(post)}>
+            {t("post.view_cv")}
+          </ButtonLink>
+          {post.cv === "tailored" && (
+            <Check label={t("post.original_cv")} checked={sendsOriginal} onChange={setSendsOriginal} />
+          )}
+        </div>
+      )}
       {error?.code === "guard" ? (
         <Notice look="bad">
           <p className="font-medium">{t("guard.title")}</p>
