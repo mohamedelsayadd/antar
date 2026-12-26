@@ -55,7 +55,7 @@ export function StatusLine({ status, search }: { status: Status; search: Search 
           <p>{isSoon ? t("status.next_soon") : t("status.next", { date: date(status.next_run) })}</p>
         )}
       </div>
-      <Button look="gold" onClick={search.start} disabled={search.busy || isRunning}>
+      <Button look="accent" onClick={search.start} disabled={search.busy || isRunning}>
         <Icon name="search" className="size-4" />
         {t(isRunning ? "status.running" : "status.run")}
       </Button>

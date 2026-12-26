@@ -32,15 +32,15 @@ const TEXT: [string, string[]][] = [
   ["on-primary", ["primary", "primary-hover"]],
   ["on-active", ["active"]],
   ["on-badge", ["badge"]],
-  ["on-hero", ["hero"]],
-  ["hero-muted", ["hero"]],
-  ["badge", ["hero"]],
+  ["on-hero", ["hero", "hero-glow"]],
+  ["hero-muted", ["hero", "hero-glow"]],
+  ["badge", ["hero", "hero-glow"]],
 ];
 const SHAPES: [string, string[]][] = [
   ["control", ["canvas", "surface"]],
   ["focus", PAGES],
   ["chart-applied-edge", ["surface"]],
-  ["hero-on", ["hero"]],
+  ["hero-on", ["hero", "hero-glow"]],
   ["chart-link", ["surface"]],
   ["chart-skipped", ["surface"]],
 ];
