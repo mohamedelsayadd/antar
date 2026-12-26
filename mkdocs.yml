@@ -1,0 +1,64 @@
+site_name: Antar
+site_description: A self-hosted job-hunting agent. Catch your next job.
+site_url: https://mohamedelsayadd.github.io/antar/
+repo_url: https://github.com/mohamedelsayadd/antar
+repo_name: mohamedelsayadd/antar
+edit_uri: edit/main/docs/
+copyright: MIT licence · Mohamed Elsayad
+
+theme:
+  name: material
+  logo: assets/logo_dark.png
+  favicon: assets/logo.png
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: green
+      accent: light green
+      toggle: {icon: material/weather-night, name: Dark mode}
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: green
+      accent: light green
+      toggle: {icon: material/weather-sunny, name: Light mode}
+  features:
+    - navigation.instant
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.tabs.link
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc: {permalink: true}
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed: {alternate_style: true}
+  - pymdownx.highlight
+  - pymdownx.inlinehilite
+
+nav:
+  - Home: index.md
+  - Getting started:
+      - Install: install.md
+      - Using Antar: guide.md
+  - Reference:
+      - Commands: commands.md
+      - Settings: configuration.md
+      - Data and privacy: privacy.md
+      - Troubleshooting: troubleshooting.md
+  - Internals:
+      - How it works: how-it-works.md
+      - Development: development.md
+      - Smoke test: smoke-test.md
+      - Requirements: requirements.md
