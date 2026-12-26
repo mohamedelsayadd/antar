@@ -11,3 +11,4 @@ dist/
 web/node_modules/
 src/antar/ui_static/
 screenshots/
+site/
