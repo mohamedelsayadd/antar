@@ -11,7 +11,7 @@ const BUTTON =
 const LOOKS = {
   primary: "border border-transparent bg-primary text-on-primary not-disabled:hover:bg-primary-hover",
   plain: "border border-line bg-surface shadow-card not-disabled:hover:bg-subtle",
-  gold: "border border-transparent bg-badge text-on-badge not-disabled:hover:bg-badge/90",
+  accent: "border border-transparent bg-badge text-on-badge not-disabled:hover:bg-badge/90",
   danger: "border border-line bg-surface text-bad not-disabled:hover:bg-bad-bg",
 };
 type Look = keyof typeof LOOKS;

@@ -1,17 +1,19 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/mohamedelsayadd/antar/main/assets/banner.png" alt="Antar — your open-source AI job hunter" width="100%">
+  <img src="https://raw.githubusercontent.com/mohamedelsayadd/antar/main/assets/banner.png" alt="Antar: Catch your next job" width="100%">
 </p>
 
 <h1 align="center">
-  <img src="https://raw.githubusercontent.com/mohamedelsayadd/antar/main/assets/logo.png" alt="" width="64" valign="middle"> Antar
+  <img src="https://raw.githubusercontent.com/mohamedelsayadd/antar/main/assets/logo_dark.png" alt="" width="64" valign="middle"> Antar
 </h1>
 
 <p align="center">
-  <a href="https://pypi.org/project/antar-agent/"><img src="https://img.shields.io/pypi/v/antar-agent?color=1b3a6b" alt="PyPI"></a>
+  <a href="https://pypi.org/project/antar-agent/"><img src="https://img.shields.io/pypi/v/antar-agent?color=3f8f4f" alt="PyPI"></a>
   <a href="https://github.com/mohamedelsayadd/antar/actions/workflows/ci.yml"><img src="https://github.com/mohamedelsayadd/antar/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/pypi/pyversions/antar-agent?color=1e3a5f" alt="Python">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-e0a526" alt="MIT"></a>
+  <img src="https://img.shields.io/pypi/pyversions/antar-agent?color=3f8f4f" alt="Python">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-8bbf5a" alt="MIT"></a>
 </p>
+
+<p align="center"><b>Catch your next job</b></p>
 
 A self-hosted job-hunting agent for your own computer, with a local web page in English and Arabic. Every hour it searches recent LinkedIn posts for jobs that fit you, and applies by email with your CV. Everything runs on your own computer.
 
