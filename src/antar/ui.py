@@ -23,7 +23,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
-from antar import approvals, chatgpt, claude, config, db, job, mail, prefill, schedule, steps, tailor, update
+from antar import approvals, chatgpt, claude, config, db, job, mail, prefill, running, schedule, steps, tailor, update
 from antar.config import UserError
 
 HEADERS = {
@@ -32,7 +32,7 @@ HEADERS = {
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": "no-cache",
 }
-CONFLICTS = ("busy", "already_decided")
+CONFLICTS = ("busy", "job_running", "already_decided")
 CODE_SECONDS = 120
 CHECK_SECONDS = 30
 UNUSED_CHECKS = 20  # 10 minutes
@@ -412,7 +412,7 @@ def check_for_update(session: CurrentSession) -> dict[str, Any]:
 def start_update(session: CurrentSession) -> dict:
     """The helper starts a new server, and the open page signs in to it with its old cookie."""
     if session.is_working():
-        raise config.Busy("A step is still running")
+        raise running.busy()
     update.start()
     session.stop()
     return {}

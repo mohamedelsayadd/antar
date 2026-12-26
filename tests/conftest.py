@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from antar import config
+from antar import config, running
 
 _LOCAL_BROWSERS = Path(__file__).parent.parent / ".browsers"
 if _LOCAL_BROWSERS.exists():
@@ -18,6 +18,7 @@ def home(tmp_path, monkeypatch):
     """Every test gets its own empty data folder."""
     path = tmp_path / "antar"
     monkeypatch.setattr(config, "HOME", path)
+    monkeypatch.setattr(running, "processes", dict)  # a test must never end a job of this computer
     return path
 
 

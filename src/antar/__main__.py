@@ -26,7 +26,8 @@ def build_parser() -> argparse.ArgumentParser:
     page.add_argument("--resume", action="store_true", help=argparse.SUPPRESS)
     window = commands.add_parser("open", help="open Antar in its own window, as its icon does")
     window.add_argument("--no-browser", action="store_true", help="only start it and print its address")
-    commands.add_parser("stop", help="stop the page that runs in the background")
+    stop = commands.add_parser("stop", help="stop the page that runs in the background")
+    stop.add_argument("--for-update", action="store_true", help=argparse.SUPPRESS)  # for the installers
     commands.add_parser("install-browser", help="install the browser that Antar searches with")
     commands.add_parser("shortcut", help="create the Antar icon again")
     commands.add_parser("run", help="search and apply once, now")
@@ -118,6 +119,10 @@ def main(argv: list[str] | None = None) -> int:
 
                 address = window.show(in_browser=not args.no_browser)
                 print(f"Antar is running at {address}")
+            case "stop" if args.for_update:
+                from antar import running
+
+                running.stop_for_update()
             case "stop":
                 from antar import window
 
@@ -154,6 +159,8 @@ def main(argv: list[str] | None = None) -> int:
         return failed(args.command, str(e))
     except (KeyboardInterrupt, EOFError):
         print("\nStopped.", file=sys.stderr)
+        if getattr(args, "for_update", False):
+            print("To retry, run the same install line again; that is safe.", file=sys.stderr)
         return 130
     except Exception:
         logger.exception("Unexpected error in 'antar %s'", args.command)

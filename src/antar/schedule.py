@@ -10,7 +10,7 @@ import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from antar import config, db, mail
+from antar import config, db, mail, running
 from antar.config import Config, UserError
 
 NAME = "antar"
@@ -167,12 +167,13 @@ def tick(cfg: Config) -> None:
         if _run_is_due(cfg):
             delay = random.uniform(0, cfg.jitter_minutes * 60)
             logger.info("A run is due; waiting %.0f s", delay)
-            time.sleep(delay)
+            with running.recorded("waiting"):  # an update may end this process now
+                time.sleep(delay)
             with config.lock():
                 cfg = config.load()  # settings may have changed during the wait
                 if _run_is_due(cfg):  # a manual run may have come first
                     _scheduled_run(cfg)
-        with config.lock(), db.connect() as conn:
+        with config.lock(), running.recorded("running"), db.connect() as conn:
             now = datetime.now().astimezone()
             if not db.get_state(conn, "last_report"):
                 db.set_state(conn, "last_report", db.iso(now))  # the first report comes at the next report time
