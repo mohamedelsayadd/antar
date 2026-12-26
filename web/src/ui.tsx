@@ -48,15 +48,12 @@ export function Stat({ icon, href, label, note, value }: { icon: IconName; href:
   );
 }
 
-export function EmptyState({ icon, image, title, text }: { icon?: IconName; image?: string; title?: string; text: string }) {
+export function EmptyState({ icon, title, text }: { icon: IconName; title?: string; text: string }) {
   return (
     <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed border-line bg-surface px-6 py-12 text-center">
-      {icon && (
-        <span className="grid size-12 place-items-center rounded-full bg-active text-on-active">
-          <Icon name={icon} className="size-6" />
-        </span>
-      )}
-      {image && <img src={image} alt="" className="size-24 rounded-full object-cover object-top" />}
+      <span className="grid size-12 place-items-center rounded-full bg-active text-on-active">
+        <Icon name={icon} className="size-6" />
+      </span>
       <div className="max-w-sm space-y-1">
         {title && <p className="font-semibold">{title}</p>}
         <p className="text-muted">{text}</p>

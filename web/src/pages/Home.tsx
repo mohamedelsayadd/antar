@@ -36,11 +36,11 @@ export function Home({ state, status, search }: Props) {
   const isEmpty = stats?.days.every(({ applied, link, skipped }) => applied + link + skipped === 0);
   return (
     <>
-      <section className="relative isolate overflow-hidden rounded-2xl bg-hero text-on-hero">
+      <section className="relative isolate overflow-hidden rounded-2xl bg-hero bg-linear-to-br from-hero to-hero-glow text-on-hero rtl:bg-linear-to-bl">
         <img
-          src="/character.webp"
+          src="/mark.png"
           alt=""
-          className="fade-start absolute inset-y-0 end-0 -z-10 h-full w-2/5 object-cover object-[60%_12%] max-sm:w-1/2 max-sm:opacity-40"
+          className="absolute -bottom-10 end-6 -z-10 h-[115%] w-auto max-w-none opacity-20 max-xl:-end-24 max-xl:opacity-10"
         />
         <div className="space-y-6 p-6 sm:w-2/3 md:p-8">
           <h1 className="text-2xl font-semibold tracking-tight md:text-3xl rtl:tracking-normal">
@@ -81,7 +81,7 @@ export function Home({ state, status, search }: Props) {
           </div>
         </div>
         {!stats && !error && <Bone className="h-60 w-full" />}
-        {stats && isEmpty && <EmptyState image="/character.webp" title={t("chart.empty")} text={t("chart.empty_text")} />}
+        {stats && isEmpty && <EmptyState icon="search" title={t("chart.empty")} text={t("chart.empty_text")} />}
         {stats && !isEmpty && <Chart days={stats.days} />}
       </Card>
     </>
