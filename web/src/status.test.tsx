@@ -166,12 +166,13 @@ test("a server that does not come back shows the install line", async () => {
 });
 
 test.each([
-  ["busy", false],
-  ["update_not_possible", true],
-])("an update that is refused: %s", async (code, needsHelp) => {
-  fakeApi({ ...dashboard, "GET /update": available, "POST /update": refuse(400, { code, value: "" }) });
+  ["busy", false, "busy with another step"],
+  ["job_running", false, "running a job that started 3 min ago"],
+  ["update_not_possible", true, "cannot update itself"],
+])("an update that is refused: %s", async (code, needsHelp, text) => {
+  fakeApi({ ...dashboard, "GET /update": available, "POST /update": refuse(400, { code, value: "3" }) });
   open();
   await click("Update");
-  await screen.findByRole("alert");
+  expect((await screen.findByRole("alert")).textContent).toContain(text);
   expect(!!screen.queryByText(/install\.sh \| sh$/)).toBe(needsHelp);
 });

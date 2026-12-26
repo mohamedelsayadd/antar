@@ -17,10 +17,10 @@ from pydantic import BaseModel
 
 from antar import config, db, guard, linkedin, mail, posts, tailor
 from antar.config import Config
+from antar.running import RUN_LIMIT
 
 MAX_CV_CHARS = 12_000
 MAX_TAILOR_SECONDS = 600  # in one run; later emails get the original CV
-RUN_LIMIT = 1_800  # seconds
 SEARCH_HELP = (
     "Search LinkedIn posts from the last 24 hours. `queries` are numbers from the QUERIES list; pass all of them in "
     "one call. Returns the candidate's profile and only new posts, or says there are none."

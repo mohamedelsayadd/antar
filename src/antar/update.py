@@ -15,7 +15,7 @@ from pathlib import Path
 
 import httpx
 
-from antar import config, db, schedule, shortcut, window
+from antar import config, db, running, schedule, shortcut, window
 
 PACKAGE = "antar-agent"
 PYPI = f"https://pypi.org/pypi/{PACKAGE}/json"
@@ -66,8 +66,7 @@ def start() -> None:
     uv = find_uv()
     if not uv or not _receipt().exists():
         raise config.UserError("This copy of Antar cannot update itself.", "update_not_possible")
-    if config.is_locked("tick") or config.is_locked("lock"):
-        raise config.Busy("A search is running")
+    running.make_way()
     latest = check()["latest"]
     with db.connect() as conn:
         db.set_state(conn, "wanted_version", latest)

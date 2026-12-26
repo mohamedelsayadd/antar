@@ -12,11 +12,10 @@ from datetime import UTC, datetime, timedelta
 
 import httpx
 
-from antar import agent, chatgpt, claude, config, db, mail, schedule
+from antar import agent, chatgpt, claude, config, db, mail, running, schedule
 from antar.config import Config, ConfigError, UserError
-from antar.tools import RUN_LIMIT, Toolbox, add_alert, can_search, deliver, under_daily_cap
-
-HARD_LIMIT = RUN_LIMIT + 180  # time for the last step to end by itself
+from antar.running import HARD_LIMIT, RUN_LIMIT
+from antar.tools import Toolbox, add_alert, can_search, deliver, under_daily_cap
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +48,7 @@ def run(cfg: Config) -> str:
         raise ConfigError("Antar is not ready: " + "; ".join(found) + ". Run: antar setup")
     now = datetime.now(UTC)
     tokens: Counter[str] = Counter()
-    with _hard_limit(), db.connect() as conn:
+    with _hard_limit(), running.recorded("running"), db.connect() as conn:
         db.set_state(conn, "last_run", db.iso(now))
         db.set_state(conn, "last_run_result", "")
         _clean_up(conn, cfg, now)
@@ -106,7 +105,9 @@ def _run_agents(conn: sqlite3.Connection, box: Toolbox, tokens: Counter[str]) ->
         queries = "\n".join(f"{number}: {query}" for number, query in enumerate(box.cfg.queries))
         message = f"Run the hourly search. QUERIES:\n{queries}"
     else:
-        logger.info("LinkedIn searching is paused; only stored posts are handled")
+        is_expired = db.get_state(conn, "linkedin") == "expired"
+        reason = "the LinkedIn sign-in has expired" if is_expired else "LinkedIn searching is paused"
+        logger.info("No search in this run, because %s; only stored posts are handled", reason)
         message = box.next_batch()
     while message:
         if not _run_agent(conn, box, message, tokens):
@@ -207,6 +208,7 @@ def status(cfg: Config) -> str:
         lines = [
             f"Last run:  {when}  {db.get_state(conn, 'last_run_summary')}".rstrip(),
             f"Today:     {', '.join(f'{number} {status}' for status, number in today.items()) or 'no posts'}",
+            f"Now:       {running.current() or 'no job is running'}",
             f"Schedule:  {'on' if schedule.is_on() else 'off. Run: antar schedule on'}",
             f"Applying:  {applying}",
             f"LLM:       {cfg.llm_provider} {cfg.llm_model}: {_llm_health(cfg)}",
@@ -221,7 +223,7 @@ def _llm_health(cfg: Config) -> str:
         with config.lock():
             models = (claude if cfg.llm_provider == "claude" else chatgpt).list_models()
     except config.Busy:
-        return "in use by a run now"
+        return "in use now, so it was not checked"
     except chatgpt.LoginExpired as e:
         return f"{e}. Run: antar setup llm"
     except httpx.HTTPStatusError as e:

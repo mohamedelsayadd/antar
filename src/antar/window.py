@@ -40,15 +40,16 @@ def show(in_browser: bool = True) -> str:
 
 def stop() -> None:
     """Stop the server, unless something is being done right now."""
-    busy = config.Busy("Antar is searching or finishing a step. Try again in a few minutes.")
     if config.is_locked("tick") or config.is_locked("lock"):
-        raise busy
+        raise config.Busy("Antar is busy with a job or another step. Try again in a few minutes.")
     if not is_running():
         return
     try:
         _post("/api/stop")
     except urllib.error.HTTPError as e:
-        raise (busy if e.code == 409 else e) from None
+        if e.code == 409:
+            raise config.Busy("Antar is busy with another step. Try again in a few minutes.") from None
+        raise
     with config.lock("server", wait=30):
         logger.info("The UI server has stopped")
 
