@@ -58,7 +58,7 @@ On a clean user account of Linux, macOS and Windows:
 4. Close all windows. After about 10 minutes the server is gone, and the hourly search still happens.
 5. In the Gmail step, both links open the right Google pages.
 6. **Run now** outside the active hours searches at once.
-7. Start with the version before the released one, and press **Update**. The page loads again by itself with the new version, and all settings are there.
+7. Start with the version before the released one, and press **Update**. The page loads again by itself with the new version, and all settings are there. Repeat it, and the install line, while a scheduled job waits (`antar status`): the update does not wait.
 8. `antar uninstall`, once with No and once with Yes. The icon, the schedule and the command are gone. The data is gone only after Yes.
 9. On Windows, repeat 1 and 2 with a user name in Arabic letters.
 

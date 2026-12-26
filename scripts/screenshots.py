@@ -130,7 +130,7 @@ def seed_posts() -> None:
 
 def start_server() -> int:
     schedule.is_on = lambda: True
-    update.check = lambda hours: {"current": "0.7.1", "latest": "", "available": False, "failed": False}
+    update.check = lambda hours: {"current": "0.7.2", "latest": "", "available": False, "failed": False}
     connection = ui.open_socket(0)
     port = connection.getsockname()[1]
     app = ui.create_app(port, TOKEN, ROOT / "src/antar/ui_static")

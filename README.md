@@ -94,7 +94,7 @@ The AI is told to use only what your CV and profile say, but **no code checks th
 | `antar ui [--port N]` | The same page, started in the terminal. Runs until you press Ctrl+C |
 | `antar setup [step]` | Everything, or one step: `profile`, `cv`, `llm`, `search`, `gmail`, `linkedin`, `settings`, `schedule` |
 | `antar run` | Search and apply once, now |
-| `antar status` | Last run, today's numbers, health of each login |
+| `antar status` | What runs now, last run, today's numbers, health of each login |
 | `antar login chatgpt\|claude\|linkedin` | Sign in again. `chatgpt` or `claude` also switches the AI |
 | `antar schedule on\|off` | Turn the hourly search on or off |
 | `antar shortcut` | Create the icon again |
@@ -149,7 +149,7 @@ If the plan's limit is reached or the login expires, Antar cannot search, so pos
 - `antar status` shows what is wrong and which command fixes it. Details are in `~/.antar/antar.log`.
 - **"No posts recognised":** set LinkedIn's language to English.
 - **LinkedIn shows a security check:** Antar stops for 24 hours. Open LinkedIn in your normal browser and finish the check there.
-- **"Antar is busy" on the page:** a search is running. Try again in a moment.
+- **"Antar is busy" or "running a job" on the page:** another step or a run is not finished. A run takes at most 33 minutes; `antar status` says when it started.
 - **A search hangs:** a query is stopped after 3 minutes and a run after 30, and the next run continues. The last lines of the log show the step that hung.
 - **Going back to v0.1:** it does not know approvals and would send waiting emails. Reject them first.
 - **The icon does nothing or is missing:** run `antar shortcut`, then `antar open`, and read the message. On Linux, a new icon may appear only after you sign in again.

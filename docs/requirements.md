@@ -108,10 +108,11 @@ Out of scope (MVP):
 ## v0.5: easy install
 - **One line** (`install.sh`, `install.ps1`) installs uv, Antar, Chromium and an icon, and opens Antar. Running it again upgrades and keeps the data. No admin rights, except on Linux after asking, for libraries that Chromium needs.
 - **The icon** runs `antar open`: one background server per user, opened as an app window of Chrome, Edge or Chromium, or as a tab. The window uses the user's normal browser profile, so that links open where the user is signed in.
-- **Locks** (`config.lock`): `server` is held by the UI server, `tick` by a scheduled job, `lock` by whatever changes data. The OS releases them after a crash, so nothing depends on process ids.
+- **Locks** (`config.lock`): `server` is held by the UI server, `tick` by a scheduled job, `lock` by whatever changes data. The OS releases them after a crash. `job.json` names the process of the current job, only for messages and to end it (v0.7.2).
 - **Session:** `server.json` (owner only) holds the port and the token. The browser's command line only gets a code that works once, for 2 minutes.
 - **Auto-stop:** open pages ask for the status every minute; after 10 minutes without a request the background server stops. `antar ui` in a terminal does not stop by itself.
 - **Update and uninstall** are done by a copy of `helper.py`, with the Python outside the tool's environment, after Antar has ended: Windows locks the files of running programs. The new server keeps the port and the token, so the open page continues.
+- **A job in the way of an update** (v0.7.2): whoever holds `lock` knows that no job works, so a scheduled job in its random delay is ended at once; the next tick runs it. A job older than its hard limit is ended too. Any other job is waited for. The installers run `antar stop --for-update` of the *new* version, so this also works for older ones.
 - **On the page:** a status line, Run now (outside active hours too; every limit applies), an update notice, and a Start button at the end of setup. The schedule is never turned on by the installer.
 
 ## v0.6: professional UI
