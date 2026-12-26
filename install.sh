@@ -19,17 +19,13 @@ install_uv() {
   rm -f "$script"
 }
 
-# A search ends by itself after at most 33 minutes.
+# The code of the new version does this, because old versions cannot stop a job that waits or hangs.
 stop_antar() {
-  waited=0
-  while true; do
-    "$1" stop >/dev/null 2>&1 # versions before 0.5 do not know this and answer 2
-    [ $? -eq 1 ] || return 0
-    [ "$waited" -lt 2100 ] || fail "close the old version" "Antar is searching right now. Wait a few minutes."
-    [ "$waited" -gt 0 ] || echo "Antar is searching right now; waiting for it to finish..."
-    sleep 15
-    waited=$((waited + 15))
-  done
+  echo "Closing the installed version..."
+  uv tool run --isolated --from "$source" antar stop --for-update </dev/null
+  code=$?
+  [ $code -ne 130 ] || exit 130 # Ctrl+C
+  [ $code -eq 0 ] || fail "close the installed version" "Read the message above."
 }
 
 main() {
@@ -39,11 +35,12 @@ main() {
 
   bin=$(uv tool dir --bin) || fail "find the folder for programs" "Update uv with: uv self update."
   antar="$bin/antar"
-  [ ! -x "$antar" ] || stop_antar "$antar"
+  # ANTAR_INSTALL_SOURCE is only for tests: a wheel to install instead of the released version.
+  source="${ANTAR_INSTALL_SOURCE:-antar-agent}"
+  [ ! -x "$antar" ] || stop_antar
 
   echo "Installing Antar..."
-  # ANTAR_INSTALL_SOURCE is only for tests: a wheel to install instead of the released version.
-  uv tool install --upgrade "${ANTAR_INSTALL_SOURCE:-antar-agent}" ||
+  uv tool install --upgrade "$source" ||
     fail "install Antar" "Check your internet connection and the message above."
   uv tool update-shell >/dev/null 2>&1 || echo "Note: 'antar' works in a terminal only after you add $bin to your PATH."
 

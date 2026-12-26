@@ -14,14 +14,13 @@ pytestmark = pytest.mark.skipif(sys.platform == "win32", reason="needs sh")
 
 @pytest.fixture
 def install(tmp_path):
-    """Install while `antar stop` answers `code` for the first `times` calls. Returns the result and all calls."""
+    """Install over an older version while closing it answers `code`. Returns the result and all calls."""
 
-    def run(code: int, times: int) -> tuple[subprocess.CompletedProcess, list[str]]:
+    def run(code: int) -> tuple[subprocess.CompletedProcess, list[str]]:
         calls = tmp_path / "calls"
         programs = {
-            "uv": f'[ "$2" != dir ] || {{ echo "{tmp_path}"; exit; }}',
-            "sleep": "",
-            "antar": f'[ "$1" != stop ] || [ "$(grep -c "antar stop" "{calls}")" -gt {times} ] || exit {code}',
+            "uv": f'case "$2" in dir) echo "{tmp_path}" ;; run) exit {code} ;; esac',
+            "antar": "",
         }
         for name, body in programs.items():
             (tmp_path / name).write_text(f'#!/bin/sh\necho "{name} $*" >>"{calls}"\n{body}\n')
@@ -34,18 +33,21 @@ def install(tmp_path):
     return run
 
 
-def test_the_installer_waits_for_a_search(install):
-    result, calls = install(code=1, times=3)
+def test_the_new_version_closes_the_old_one_before_the_installation(install):
+    result, calls = install(code=0)
     assert result.returncode == 0 and "Done." in result.stdout
-    assert result.stdout.count("waiting for it to finish") == 1 and calls.count("sleep 15") == 3
+    stop = calls.index("uv tool run --isolated --from antar-agent antar stop --for-update")
+    assert stop < calls.index("uv tool install --upgrade antar-agent")
 
 
-def test_the_installer_gives_up_after_35_minutes(install):
-    result, calls = install(code=1, times=1000)
-    assert result.returncode == 1 and "Antar is searching right now. Wait a few minutes." in result.stderr
-    assert calls.count("sleep 15") == 35 * 4 and not any("tool install" in call for call in calls)
+@pytest.mark.parametrize("code,says", [(1, "This step failed: close the installed version"), (130, "")])
+def test_nothing_is_installed_if_the_old_version_still_works(install, code, says):
+    result, calls = install(code)
+    assert result.returncode == code and says in result.stderr and bool(result.stderr) is bool(says)
+    assert not any("tool install" in call for call in calls)
 
 
-def test_an_old_version_that_cannot_stop_is_replaced_at_once(install):
-    result, calls = install(code=2, times=1000)
-    assert result.returncode == 0 and "sleep 15" not in calls
+@pytest.mark.parametrize("name", ["install.sh", "install.ps1"])
+def test_the_installers_stay_short_and_do_not_guess(name):
+    text = (SCRIPT.parent / name).read_text(encoding="utf-8")
+    assert len(text.splitlines()) <= 80 and "searching" not in text and "stop --for-update" in text

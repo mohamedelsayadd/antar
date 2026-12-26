@@ -24,23 +24,16 @@ function Install-Antar {
     $bin = uv tool dir --bin
     if ($LASTEXITCODE -ne 0) { Stop-Install 'find the folder for programs' 'Update uv with: uv self update.' }
     $antar = Join-Path $bin 'antar.exe'
+    # ANTAR_INSTALL_SOURCE is only for tests: a wheel to install instead of the released version.
+    $source = if ($env:ANTAR_INSTALL_SOURCE) { $env:ANTAR_INSTALL_SOURCE } else { 'antar-agent' }
     if (Test-Path $antar) {
-        # A search ends by itself after at most 33 minutes.
-        for ($waited = 0; $true; $waited += 15) {
-            # Versions before 0.5 do not know this command and answer 2. Start-Process keeps their message off the screen.
-            $stop = Start-Process $antar 'stop' -Wait -PassThru -WindowStyle Hidden
-            if ($stop.ExitCode -ne 1) { break }
-            if ($waited -ge 2100) {
-                Stop-Install 'close the old version' 'Antar is searching right now. Wait a few minutes.'
-            }
-            if ($waited -eq 0) { Write-Host 'Antar is searching right now; waiting for it to finish...' }
-            Start-Sleep -Seconds 15
-        }
+        # The code of the new version does this, because old versions cannot stop a job that waits or hangs.
+        Write-Host 'Closing the installed version...'
+        uv tool run --isolated --from $source antar stop --for-update
+        if ($LASTEXITCODE -ne 0) { Stop-Install 'close the installed version' 'Read the message above.' }
     }
 
     Write-Host 'Installing Antar...'
-    # ANTAR_INSTALL_SOURCE is only for tests: a wheel to install instead of the released version.
-    $source = if ($env:ANTAR_INSTALL_SOURCE) { $env:ANTAR_INSTALL_SOURCE } else { 'antar-agent' }
     uv tool install --upgrade $source
     if ($LASTEXITCODE -ne 0) {
         Stop-Install 'install Antar' 'Close Antar if it is open, and check your internet connection.'
