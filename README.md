@@ -9,7 +9,7 @@
 <p align="center">
   <a href="https://pypi.org/project/antar-agent/"><img src="https://img.shields.io/pypi/v/antar-agent?color=3f8f4f" alt="PyPI"></a>
   <a href="https://github.com/mohamedelsayadd/antar/actions/workflows/ci.yml"><img src="https://github.com/mohamedelsayadd/antar/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/pypi/pyversions/antar-agent?color=3f8f4f" alt="Python">
+  <img src="https://img.shields.io/badge/python-3.12%2B-3f8f4f" alt="Python">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-8bbf5a" alt="MIT"></a>
 </p>
 
