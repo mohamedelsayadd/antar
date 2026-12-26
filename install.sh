@@ -22,7 +22,7 @@ install_uv() {
 # The code of the new version does this, because old versions cannot stop a job that waits or hangs.
 stop_antar() {
   echo "Closing the installed version..."
-  uv tool run --isolated --from "$source" antar stop --for-update </dev/null
+  uv tool run --isolated --refresh-package antar-agent --from "$source" antar stop --for-update </dev/null
   code=$?
   [ $code -ne 130 ] || exit 130 # Ctrl+C
   [ $code -eq 0 ] || fail "close the installed version" "Read the message above."
@@ -40,7 +40,7 @@ main() {
   [ ! -x "$antar" ] || stop_antar
 
   echo "Installing Antar..."
-  uv tool install --upgrade "$source" ||
+  uv tool install --upgrade --refresh-package antar-agent "$source" ||
     fail "install Antar" "Check your internet connection and the message above."
   uv tool update-shell >/dev/null 2>&1 || echo "Note: 'antar' works in a terminal only after you add $bin to your PATH."
 

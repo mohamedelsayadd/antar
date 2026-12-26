@@ -29,12 +29,12 @@ function Install-Antar {
     if (Test-Path $antar) {
         # The code of the new version does this, because old versions cannot stop a job that waits or hangs.
         Write-Host 'Closing the installed version...'
-        uv tool run --isolated --from $source antar stop --for-update
+        uv tool run --isolated --refresh-package antar-agent --from $source antar stop --for-update
         if ($LASTEXITCODE -ne 0) { Stop-Install 'close the installed version' 'Read the message above.' }
     }
 
     Write-Host 'Installing Antar...'
-    uv tool install --upgrade $source
+    uv tool install --upgrade --refresh-package antar-agent $source
     if ($LASTEXITCODE -ne 0) {
         Stop-Install 'install Antar' 'Close Antar if it is open, and check your internet connection.'
     }

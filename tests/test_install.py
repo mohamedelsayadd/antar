@@ -36,8 +36,10 @@ def install(tmp_path):
 def test_the_new_version_closes_the_old_one_before_the_installation(install):
     result, calls = install(code=0)
     assert result.returncode == 0 and "Done." in result.stdout
-    stop = calls.index("uv tool run --isolated --from antar-agent antar stop --for-update")
-    assert stop < calls.index("uv tool install --upgrade antar-agent")
+    stop = calls.index(
+        "uv tool run --isolated --refresh-package antar-agent --from antar-agent antar stop --for-update"
+    )
+    assert stop < calls.index("uv tool install --upgrade --refresh-package antar-agent antar-agent")
 
 
 @pytest.mark.parametrize("code,says", [(1, "This step failed: close the installed version"), (130, "")])
