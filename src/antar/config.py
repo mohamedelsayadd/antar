@@ -207,11 +207,12 @@ def setup_logging(run_id: str) -> None:
 
 
 @contextmanager
-def lock(name: str = "lock", wait: float = 0) -> Iterator[None]:
+def lock(name: str = "lock", wait: float = 0.05) -> Iterator[None]:
     """One Antar process at a time. SQLite releases the lock even after a crash.
 
     "lock" protects the data, "server" is held by the UI server and "tick" by a scheduled job while they live.
-    `wait` is how many seconds to wait for a lock that is taken.
+    `wait` is how many seconds to wait for a lock that is taken. It is never 0: callers that try at the same
+    moment block each other for an instant, and without a wait they can all fail and nobody gets the lock.
     """
     ensure_home()
     conn = sqlite3.connect(HOME / f"{name}.db", timeout=wait, isolation_level=None)
