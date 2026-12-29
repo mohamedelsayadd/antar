@@ -1,8 +1,10 @@
 import json
 import logging
 import os
+import sqlite3
 import subprocess
 import sys
+import threading
 
 import pytest
 
@@ -82,6 +84,19 @@ def test_lock_excludes_another_process_and_is_released(home):
     with config.lock():
         assert other() == "busy"
     assert other() == "free"
+
+
+def test_a_glance_at_the_lock_does_not_make_it_busy(home):
+    """Two clicks at once each hold the lock file for an instant; without a wait, both were refused in CI."""
+    with config.lock():
+        pass
+    glance = sqlite3.connect(home / "lock.db", isolation_level=None, check_same_thread=False)
+    glance.execute("BEGIN")
+    glance.execute("SELECT 1 FROM sqlite_master").fetchall()  # holds a read lock until the commit
+    threading.Timer(0.01, glance.commit).start()
+    with config.lock():
+        pass
+    glance.close()
 
 
 def test_every_log_line_has_the_run_id(home):
