@@ -56,7 +56,7 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "langchain-anthropic", specifier = "==1.9.3" },
     { name = "langchain-openai", specifier = "==1.8.11" },
-    { name = "patchright", specifier = ">=1.64.4" },
+    { name = "patchright", specifier = ">=1.64.4,<1.65" },
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15.1" },
     { name = "pypdf", specifier = ">=7.4.2" },
     { name = "uvicorn", specifier = ">=0.58.0" },
