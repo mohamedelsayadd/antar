@@ -287,6 +287,28 @@ test("Claude needs an accepted risk, then the pasted code", async () => {
   );
 });
 
+test.each([
+  ["OpenAI API key", "POST /llm/chatgpt/key", "https://platform.openai.com/api-keys"],
+  ["Anthropic API key", "POST /llm/claude/key", "https://platform.claude.com/settings/keys"],
+])("%s is sent to its provider", async (name, request, link) => {
+  window.location.hash = "#/settings";
+  const calls = fakeApi({ ...settings, [request]: { model: "m" } });
+  open();
+  await userEvent.click(await screen.findByRole("radio", { name: new RegExp(`^${name}`) }));
+  expect(screen.getByRole("link", { name: /Create a key/ }).getAttribute("href")).toBe(link);
+  await userEvent.type(screen.getByLabelText(name), "sk-1");
+  const section = screen.getByLabelText(name).closest("section")!;
+  await userEvent.click([...section.querySelectorAll("button")].find((b) => b.textContent === "Connect")!);
+  await waitFor(() => expect(calls.find((c) => c.request === request)?.body).toEqual({ key: "sk-1" }));
+});
+
+test("a saved key opens on its own choice", async () => {
+  window.location.hash = "#/settings";
+  fakeApi({ ...settings, "GET /state": { ...STATE, llm_key: true } });
+  open();
+  expect((await screen.findByRole<HTMLInputElement>("radio", { name: /^OpenAI API key/ })).checked).toBe(true);
+});
+
 test("settings show how to uninstall", async () => {
   window.location.hash = "#/settings";
   fakeApi(settings);

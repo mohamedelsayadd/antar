@@ -18,6 +18,12 @@ CLAUDE_KEY_HELP = (
     "Claude API keys come from https://platform.claude.com/settings/keys\n"
     "It is billed per token, separately from any Claude Pro or Max subscription."
 )
+CHATGPT_PLAN = "ChatGPT plan — sign in"
+OPENAI_API_KEY = "OpenAI API key"
+OPENAI_KEY_HELP = (
+    "OpenAI API keys come from https://platform.openai.com/api-keys\n"
+    "It is billed per token, separately from any ChatGPT plan."
+)
 RISKS = """Before you start:
 - Automation breaks LinkedIn's terms of service. LinkedIn may restrict or close your account.
 - An AI writes the application emails that leave from your Gmail. It can make mistakes. New installs ask you
@@ -113,9 +119,12 @@ def login_llm(cfg: Config, provider: str, choose_model: bool) -> None:
         else:
             print(CLAUDE_KEY_HELP)
             key = getpass("Anthropic API key (hidden): ").strip()
-            steps.save_claude_key(key)
-    else:
+            steps.save_key("claude", key)
+    elif choose("How should Antar connect to ChatGPT?", [CHATGPT_PLAN, OPENAI_API_KEY], CHATGPT_PLAN) == CHATGPT_PLAN:
         chatgpt.sign_in()
+    else:
+        print(OPENAI_KEY_HELP)
+        steps.save_key("chatgpt", getpass("OpenAI API key (hidden): ").strip())
     models, default = steps.models(cfg, provider)
     model = choose("Which model should Antar use?", models, default) if choose_model else default
     steps.use_model(cfg, provider, model)
@@ -199,7 +208,7 @@ def accept_risks(cfg: Config) -> None:
 
 
 def choose_provider(cfg: Config) -> str:
-    names = {"ChatGPT (sign in with your plan)": "chatgpt", "Claude (subscription or API key)": "claude"}
+    names = {"ChatGPT (plan or OpenAI API key)": "chatgpt", "Claude (subscription or API key)": "claude"}
     current = next(name for name, provider in names.items() if provider == cfg.llm_provider)
     return names[choose("Which AI should Antar use?", list(names), current)]
 

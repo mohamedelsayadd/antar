@@ -140,7 +140,8 @@ def models(cfg: Config, provider: str) -> tuple[list[str], str]:
         default = next((m for m in found if "haiku" in m), found[0] if found else "")
     else:
         found = chatgpt.list_models()
-        default = found[0] if found else ""
+        cheap = next((m for m in found if "mini" in m), "") if not chatgpt.is_oauth() else ""
+        default = cheap or (found[0] if found else "")
     if not found:
         raise UserError("This account has no model that Antar can use.", "llm_no_model")
     if provider == cfg.llm_provider and cfg.llm_model in found:
@@ -176,13 +177,15 @@ def llm_problem(error: Exception) -> tuple[str, str]:
     }[agent.failure_kind(error)]
 
 
-def save_claude_key(key: str) -> None:
-    from antar import claude
+def save_key(provider: str, key: str) -> None:
+    """Check an API key with its provider, then store it."""
+    from antar import chatgpt, claude
 
+    module, company = (claude, "Anthropic") if provider == "claude" else (chatgpt, "OpenAI")
     try:
-        claude.save_key(key)
+        module.save_key(key)
     except httpx.HTTPStatusError as e:
-        raise UserError(f"Anthropic refused the key (HTTP {e.response.status_code}).", "key_refused") from e
+        raise UserError(f"{company} refused the key (HTTP {e.response.status_code}).", "key_refused") from e
     except httpx.InvalidURL as e:
         raise UserError("That does not look like an API key.", "key_refused") from e
 

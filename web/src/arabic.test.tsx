@@ -4,7 +4,7 @@ import { expect, test } from "vitest";
 import ar from "./ar.json";
 import { CONFIG, fakeApi, goTo, open, POST, STATE, STATS, STATUS } from "./testing";
 
-const NAMES = /antar ui|antar\.log|ChatGPT|Claude|Anthropic|API|Gmail|Google|PDF|Pro|Max/g;
+const NAMES = /antar ui|antar\.log|ChatGPT|Claude|Anthropic|OpenAI|API|Gmail|Google|PDF|Pro|Max/g;
 
 /** Visible text and labels, without names and without data (which is marked with bdi or dir=auto). */
 function untranslated(): string[] {
@@ -61,7 +61,7 @@ test("settings have no English text", async () => {
   await userEvent.click(await screen.findByLabelText(new RegExp(ar["applying.auto"])));
   await userEvent.click(screen.getByRole("button", { name: ar["uninstall.show"] }));
   expect(untranslated()).toEqual([]);
-  for (const way of ["llm.claude_hint", "llm.key_hint"] as const) {
+  for (const way of ["llm.openai_key_hint", "llm.claude_hint", "llm.claude_key_hint"] as const) {
     await userEvent.click(screen.getByText(ar[way]));
     expect(untranslated()).toEqual([]);
   }

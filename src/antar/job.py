@@ -145,7 +145,7 @@ def _run_agent(conn: sqlite3.Connection, box: Toolbox, message: str, tokens: Cou
 def _refreshed(cfg: Config, kind: str, error: Exception) -> bool:
     if kind != "expired" or isinstance(error, chatgpt.LoginExpired):
         return False
-    if cfg.llm_provider == "chatgpt":
+    if cfg.llm_provider == "chatgpt" and chatgpt.is_oauth():
         refresh = chatgpt.access_token
     elif cfg.llm_provider == "claude" and claude.is_oauth():
         refresh = claude.access_token
@@ -165,7 +165,7 @@ def _llm_failed(conn: sqlite3.Connection, box: Toolbox, kind: str, error: Except
         add_alert(conn, "Your LLM login stopped working, so Antar cannot search or apply. Run: antar setup llm")
     elif kind == "limit":
         if box.cfg.llm_provider == "chatgpt":
-            place = "chatgpt.com/settings/usage"
+            place = "chatgpt.com/settings/usage" if chatgpt.is_oauth() else "platform.openai.com/usage"
         else:
             place = "claude.ai/settings/usage" if claude.is_oauth() else "platform.claude.com"
         box.warnings.append(f"The LLM usage limit was reached, so some hours were not searched. See https://{place}")

@@ -17,7 +17,7 @@ export const CONFIG: Config = {
 
 export const STATE: State = {
   version: "0.3.0", config: CONFIG, missing: [], llm: "ok", linkedin: "ok", cooldown_until: "",
-  gmail: { address: "sara@gmail.com", saved: true }, schedule: true, waiting: 1,
+  gmail: { address: "sara@gmail.com", saved: true }, llm_key: false, schedule: true, waiting: 1,
 };
 
 export const STATUS: Status = {

@@ -1,12 +1,13 @@
-"""Sign in with ChatGPT and the chat model that uses the user's plan.
+"""ChatGPT through the user's plan (Sign in with ChatGPT) or an OpenAI API key.
 
-Flow: https://developers.openai.com/siwc/token-sharing-open-source
+Plan flow: https://developers.openai.com/siwc/token-sharing-open-source
 """
 
 import base64
 import hashlib
 import logging
 import os
+import re
 import secrets
 import time
 import uuid
@@ -29,6 +30,8 @@ JWKS_URL = f"{ISSUER}/.well-known/jwks.json"
 API_URL = "https://api.openai.com/v1"
 PLAN_SCOPE = "chatgpt.tokens.use.direct"
 SCOPES = f"openid profile email offline_access resource.invoke {PLAN_SCOPE}"
+CHAT_MODEL = re.compile(r"gpt-\d[\w.-]*")
+NOT_CHAT = ("audio", "realtime", "transcribe", "tts", "image", "search")
 CALLBACK_PATH = "/auth/callback"
 DEFAULT_PORT = 1455
 SIGN_IN_TIMEOUT = 300
@@ -163,9 +166,23 @@ def _check_id_token(id_token: str, client_id: str, nonce: str) -> None:
         raise SignInError("ChatGPT returned an identity for a different sign-in.")
 
 
+TOKENS = ("access_token", "refresh_token", "id_token")
+
+
 def _save_tokens(saved: dict, tokens: dict) -> None:
-    kept = {key: tokens[key] for key in ("access_token", "refresh_token", "id_token") if tokens.get(key)}
-    config.save_secrets(chatgpt={**saved, **kept, "expires_at": time.time() + tokens["expires_in"]})
+    kept = {key: tokens[key] for key in TOKENS if tokens.get(key)}
+    updates: dict[str, Any] = {"chatgpt": {**saved, **kept, "expires_at": time.time() + tokens["expires_in"]}}
+    if config.load_secrets().get("openai_api_key"):
+        updates["openai_api_key"] = ""
+    config.save_secrets(**updates)
+
+
+def _api_key() -> str:
+    return config.load_secrets().get("openai_api_key", "")
+
+
+def is_oauth() -> bool:
+    return not _api_key()
 
 
 def _error_code(response: httpx.Response) -> str:
@@ -204,10 +221,21 @@ def access_token(force: bool = False) -> str:
     return tokens["access_token"]
 
 
-def list_models() -> list[str]:
-    response = http.get(f"{API_URL}/models", headers={"Authorization": f"Bearer {access_token()}"})
+def list_models(api_key: str = "") -> list[str]:
+    key = api_key or _api_key()
+    response = http.get(f"{API_URL}/models", headers={"Authorization": f"Bearer {key or access_token()}"})
     response.raise_for_status()
+    if key:  # the API lists every model; only GPT chat models can run the agent
+        found = [m["id"] for m in response.json()["data"] if CHAT_MODEL.fullmatch(m["id"])]
+        return sorted((m for m in found if not any(word in m for word in NOT_CHAT)), reverse=True)
     return [m["slug"] for m in response.json()["models"] if m.get("visibility") == "list"]
+
+
+def save_key(api_key: str) -> None:
+    """Check the key with OpenAI, then store it. The plan's registration is kept for a later sign-in."""
+    list_models(api_key)
+    saved = config.load_secrets().get("chatgpt", {})
+    config.save_secrets(openai_api_key=api_key, chatgpt={k: v for k, v in saved.items() if k not in TOKENS})
 
 
 class SiwcChat(ChatOpenAI):
@@ -232,6 +260,6 @@ class SiwcChat(ChatOpenAI):
 
 def chat_model(model: str, **options: Any) -> SiwcChat:
     return SiwcChat(
-        model=model, api_key=access_token, base_url=API_URL, use_responses_api=True, store=False,
+        model=model, api_key=_api_key() or access_token, base_url=API_URL, use_responses_api=True, store=False,
         streaming=True, max_retries=0, timeout=120, **options,
     )  # fmt: skip

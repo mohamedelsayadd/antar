@@ -46,6 +46,7 @@ export type State = {
   linkedin: string;
   cooldown_until: string;
   gmail: { address: string; saved: boolean };
+  llm_key: boolean;
   schedule: boolean;
   waiting: number;
 };

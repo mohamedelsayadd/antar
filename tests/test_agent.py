@@ -51,6 +51,13 @@ def test_token_is_read_for_every_request(cfg, use_openai, monkeypatch):
     assert [h["authorization"] for h in fake.headers] == ["Bearer one", "Bearer two"]
 
 
+def test_api_key_is_used_instead_of_the_plan(cfg, use_openai, monkeypatch):
+    fake = use_openai("done")
+    monkeypatch.setattr(chatgpt, "_api_key", lambda: "sk-key")
+    run(cfg)
+    assert fake.headers[0]["authorization"] == "Bearer sk-key"
+
+
 def test_cut_off_stream_raises_and_runs_no_tool(cfg, use_openai):
     arguments = json.dumps({"decisions": ["a"]})
     item = {"type": "function_call", "id": "f", "call_id": "c", "name": "record_decisions", "arguments": arguments,
@@ -122,3 +129,7 @@ def test_langsmith_stays_off_when_the_user_has_it_enabled():
     env = {**os.environ, "LANGSMITH_TRACING": "true", "LANGSMITH_API_KEY": "x"}
     result = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, text=True, check=True)
     assert result.stdout.strip() == "False"
+
+
+def test_openai_quota_is_a_usage_limit():
+    assert agent.failure_kind(ValueError("Error code: 429 - insufficient_quota")) == "limit"
