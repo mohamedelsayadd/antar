@@ -324,6 +324,16 @@ def test_claude_key(client, llm, monkeypatch):
     monkeypatch.setattr(claude, "save_key", lambda key: config.save_secrets(anthropic_api_key=key))
     assert client.post("/api/llm/claude/key", json={"key": " sk "}).json() == {"model": "claude-haiku-x"}
     assert config.load_secrets()["anthropic_api_key"] == "sk"
+    assert client.get("/api/state").json()["llm_key"] is True
+
+
+def test_openai_key(client, llm, monkeypatch):
+    monkeypatch.setattr(chatgpt, "save_key", lambda key: config.save_secrets(openai_api_key=key))
+    assert client.get("/api/state").json()["llm_key"] is False
+    assert client.post("/api/llm/chatgpt/key", json={"key": " sk "}).json() == {"model": "gpt-a"}
+    assert config.load_secrets()["openai_api_key"] == "sk" and config.load().llm_provider == "chatgpt"
+    assert client.get("/api/state").json()["llm_key"] is True
+    assert client.post("/api/llm/other/key", json={"key": "sk"}).status_code == 422
 
 
 # Gmail and LinkedIn

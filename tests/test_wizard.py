@@ -34,7 +34,7 @@ def providers(monkeypatch):
 
 
 def test_login_switches_provider(cfg, providers, answers, capsys):
-    answers("2")
+    answers("1", "2")
     wizard.login_llm(cfg, "chatgpt", choose_model=True)
     assert (config.load().llm_provider, config.load().llm_model) == ("chatgpt", "gpt-b")
     answers("2", "sk-secret")
@@ -59,6 +59,24 @@ def test_claude_subscription_default_and_warning_requires_yes(cfg, providers, an
     assert (config.load().llm_provider, config.load().llm_model) == ("claude", "claude-haiku-x")
 
 
+def test_openai_key(cfg, providers, answers, monkeypatch, capsys):
+    monkeypatch.setattr(chatgpt, "save_key", lambda key: config.save_secrets(openai_api_key=key))
+    answers("2", "sk-secret")
+    wizard.login_llm(cfg, "chatgpt", choose_model=False)
+    assert config.load_secrets()["openai_api_key"] == "sk-secret" and config.load().llm_provider == "chatgpt"
+    output = capsys.readouterr().out
+    assert "platform.openai.com/api-keys" in output and "sk-secret" not in output
+
+
+def test_refused_openai_key(cfg, answers, monkeypatch):
+    transport = httpx.MockTransport(lambda request: httpx.Response(401, json={}))
+    monkeypatch.setattr(chatgpt, "http", httpx.Client(transport=transport))
+    answers("2", "bad")
+    with pytest.raises(config.UserError, match="OpenAI refused the key"):
+        wizard.login_llm(cfg, "chatgpt", choose_model=False)
+    assert config.load_secrets() == {}
+
+
 def test_chatgpt_stays_overall_default_provider(answers):
     answers("")
     assert wizard.choose_provider(config.Config()) == "chatgpt"
@@ -69,6 +87,7 @@ def test_failed_test_call_changes_nothing(cfg, providers, answers, monkeypatch):
         raise ValueError("subscription_sharing_user_not_eligible")
 
     monkeypatch.setattr(agent, "ask", fail)
+    answers("")
     with pytest.raises(config.UserError, match="cannot share its plan"):
         wizard.login_llm(cfg, "chatgpt", choose_model=False)
     assert config.load().llm_model == "test-model"
@@ -143,14 +162,14 @@ PERSON = ["Sara Ali", "sara@example.com", "+20 100 000 0000", "Cairo", "Egypt"]
 
 
 def test_quick_setup_asks_only_what_is_needed(world, answers, capsys):
-    asked = answers("yes", "1", "1", world.cv, *PERSON, "AI Engineer", "", "sara@gmail.com", "abcd efgh")
+    asked = answers("yes", "1", "1", "1", world.cv, *PERSON, "AI Engineer", "", "sara@gmail.com", "abcd efgh")
     wizard.setup(config.load(), None)
-    assert [question.split(" [")[0].split(" (")[0].rstrip(": ") for question in asked[3:11]] == [
+    assert [question.split(" [")[0].split(" (")[0].rstrip(": ") for question in asked[4:12]] == [
         "Path of your CV", "Full name", "Email", "Phone", "City", "Country",
         "Job titles you want, separated by commas",
         "Press Enter if this is right, or type the number of a line to correct",
     ]  # fmt: skip
-    assert len(asked) == 13
+    assert len(asked) == 14
     cfg = config.load()
     assert config.problems(cfg) == []
     assert (cfg.countries, cfg.remote, cfg.excluded_countries) == (["Egypt"], True, [])
@@ -166,13 +185,13 @@ def test_quick_setup_asks_only_what_is_needed(world, answers, capsys):
 
 def test_years_are_asked_only_if_the_cv_does_not_show_them(world, answers):
     world.found = {}
-    answers("yes", "1", "1", world.cv, *PERSON, "AI Engineer", "many", "1.5", "sara@gmail.com", "pw")
+    answers("yes", "1", "1", "1", world.cv, *PERSON, "AI Engineer", "many", "1.5", "sara@gmail.com", "pw")
     wizard.setup(config.load(), None)
     assert config.load().years_experience == 1.5
 
 
 def test_running_again_keeps_everything_with_enter(world, answers):
-    answers("yes", "1", "1", world.cv, *PERSON, "AI Engineer", "", "sara@gmail.com", "pw")
+    answers("yes", "1", "1", "1", world.cv, *PERSON, "AI Engineer", "", "sara@gmail.com", "pw")
     wizard.setup(config.load(), None)
     before = config.load()
     answers(*[""] * 12)
@@ -181,7 +200,7 @@ def test_running_again_keeps_everything_with_enter(world, answers):
 
 
 def test_a_new_cv_changes_nothing_after_setup(world, answers, capsys):
-    answers("yes", "1", "1", world.cv, *PERSON, "AI Engineer", "", "sara@gmail.com", "pw")
+    answers("yes", "1", "1", "1", world.cv, *PERSON, "AI Engineer", "", "sara@gmail.com", "pw")
     wizard.setup(config.load(), None)
     before = config.load()
     world.found = {"major": "Computer Science"}
@@ -199,7 +218,7 @@ CONTACT = dict(zip(("name", "email", "phone", "city", "country"), PERSON, strict
 
 def test_enter_accepts_what_the_cv_filled(world, answers, capsys):
     world.found |= {**CONTACT, "job_titles": ["AI Engineer", "ML Engineer"]}
-    asked = answers("yes", "1", "1", world.cv, *[""] * 7, "", "pw")
+    asked = answers("yes", "1", "1", "1", world.cv, *[""] * 7, "", "pw")
     wizard.setup(config.load(), None)
     cfg = config.load()
     assert {field: getattr(cfg, field) for field in CONTACT} == CONTACT
@@ -213,14 +232,14 @@ def test_enter_accepts_what_the_cv_filled(world, answers, capsys):
 
 def test_a_failed_reading_is_tried_again_once(world, answers, capsys):
     world.found = config.UserError("no usable answer")
-    answers("yes", "1", "1", world.cv, "", *PERSON, "AI Engineer", "2", "sara@gmail.com", "pw")
+    answers("yes", "1", "1", "1", world.cv, "", *PERSON, "AI Engineer", "2", "sara@gmail.com", "pw")
     wizard.setup(config.load(), None)
     output = capsys.readouterr().out
     assert world.reads == 2 and output.count("no usable answer") == 2 and "type your details" in output
 
 
 def test_an_interrupted_setup_reads_the_kept_cv(world, answers):
-    answers("yes", "1", "1", world.cv, "")
+    answers("yes", "1", "1", "1", world.cv, "")
     with pytest.raises(IndexError):  # stopped at the second question
         wizard.setup(config.load(), None)
     answers("1", "", "", *PERSON, "AI Engineer", "", "sara@gmail.com", "pw")
@@ -229,7 +248,7 @@ def test_an_interrupted_setup_reads_the_kept_cv(world, answers):
 
 
 def test_new_titles_update_generated_queries_but_not_own_ones(world, answers):
-    answers("yes", "1", "1", world.cv, *PERSON, "AI Engineer", "", "sara@gmail.com", "pw")
+    answers("yes", "1", "1", "1", world.cv, *PERSON, "AI Engineer", "", "sara@gmail.com", "pw")
     wizard.setup(config.load(), None)
     answers(*[""] * 8, "ML Engineer", "", "", "")
     wizard.setup(config.load(), None)

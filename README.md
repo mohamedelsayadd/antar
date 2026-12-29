@@ -31,6 +31,7 @@ A self-hosted job-hunting agent for your own computer, with a local web page in 
 - A computer with Linux, macOS or Windows, and a desktop
 - An LLM login, one of:
   - a ChatGPT plan that lets apps use it ("Sign in with ChatGPT", default),
+  - an OpenAI API key (billed per token, separately from any ChatGPT plan),
   - a Claude Pro or Max subscription (sign in by pasting an authorization code; breaks Anthropic's terms and risks account restriction), or
   - an Anthropic API key for Claude (billed per token, separately from a Claude Pro or Max subscription).
 - Gmail with 2-Step Verification and an [app password](https://myaccount.google.com/apppasswords)

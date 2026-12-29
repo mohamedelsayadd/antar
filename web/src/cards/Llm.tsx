@@ -6,18 +6,25 @@ import { useLanguage } from "../i18n";
 import { useTask } from "../task";
 
 type Props = { state: State; onChange: () => void; onDone?: () => void; full?: boolean };
-type Way = "chatgpt" | "claude" | "key";
+type Way = "chatgpt" | "openai_key" | "claude" | "claude_key";
+
+const KEYS = {
+  openai_key: { provider: "chatgpt", link: "https://platform.openai.com/api-keys" },
+  claude_key: { provider: "claude", link: "https://platform.claude.com/settings/keys" },
+} as const;
 
 export function Llm({ state, onChange, onDone, full = true }: Props) {
   const { t } = useLanguage();
   const { llm_provider, llm_model } = state.config;
-  const [way, setWay] = useState<Way>(llm_provider);
+  const [way, setWay] = useState<Way>(
+    state.llm_key ? (llm_provider === "claude" ? "claude_key" : "openai_key") : llm_provider,
+  );
   const connected = state.llm === "ok" && !!llm_model;
   return (
     <Card title={t("llm.title")}>
       {connected && (
         <Notice look="good">
-          {t("llm.connected")} <bdi>{`${llm_provider === "claude" ? "Claude" : "ChatGPT"} · ${llm_model}`}</bdi>
+          {t("llm.connected")} <bdi>{`${llm_provider === "claude" ? "Claude" : state.llm_key ? "OpenAI" : "ChatGPT"} · ${llm_model}`}</bdi>
         </Notice>
       )}
       {state.llm === "expired" && <Notice look="warning">{t("error.login_expired")}</Notice>}
@@ -28,13 +35,14 @@ export function Llm({ state, onChange, onDone, full = true }: Props) {
         onChange={setWay}
         options={[
           { value: "chatgpt", label: t("llm.chatgpt"), hint: t("llm.chatgpt_hint") },
+          { value: "openai_key", label: t("llm.openai_key"), hint: t("llm.openai_key_hint") },
           { value: "claude", label: t("llm.claude"), hint: t("llm.claude_hint") },
-          { value: "key", label: t("llm.key"), hint: t("llm.key_hint") },
+          { value: "claude_key", label: t("llm.claude_key"), hint: t("llm.claude_key_hint") },
         ]}
       />
       {way === "chatgpt" && <ChatGpt onChange={onChange} />}
       {way === "claude" && <Claude onChange={onChange} />}
-      {way === "key" && <ApiKey onChange={onChange} />}
+      {(way === "openai_key" || way === "claude_key") && <ApiKey key={way} way={way} onChange={onChange} />}
       <Continue onDone={onDone} disabled={!connected} />
     </Card>
   );
@@ -111,8 +119,9 @@ function Claude({ onChange }: { onChange: () => void }) {
   );
 }
 
-function ApiKey({ onChange }: { onChange: () => void }) {
+function ApiKey({ way, onChange }: { way: keyof typeof KEYS; onChange: () => void }) {
   const { t } = useLanguage();
+  const { provider, link } = KEYS[way];
   const [key, setKey] = useState("");
   const { busy, error, run } = useAction();
   return (
@@ -120,24 +129,24 @@ function ApiKey({ onChange }: { onChange: () => void }) {
       <Field
         type="password"
         autoComplete="off"
-        label={t("llm.key")}
+        label={t(`llm.${way}`)}
         value={key}
         onChange={(e) => setKey(e.target.value)}
       />
       <a
-        href="https://platform.claude.com/settings/keys"
+        href={link}
         target="_blank"
         rel="noopener noreferrer"
         className="block font-medium text-link underline"
       >
-        {t("llm.key_link")}
+        {t(`llm.${way}_link`)}
       </a>
       <Button
         look="plain"
         disabled={!key.trim() || busy}
         onClick={() =>
           run(async () => {
-            await api("POST", "/llm/claude/key", { key });
+            await api("POST", `/llm/${provider}/key`, { key });
             setKey("");
             onChange();
           })

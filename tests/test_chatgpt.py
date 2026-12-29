@@ -159,3 +159,35 @@ def test_only_listed_models(home, monkeypatch):
     monkeypatch.setattr(chatgpt, "http", httpx.Client(transport=transport))
     monkeypatch.setattr(chatgpt, "access_token", lambda: "t")
     assert chatgpt.list_models() == ["a"]
+
+
+def test_api_key_lists_only_chat_models_and_replaces_the_plan_tokens(auth, monkeypatch):
+    auth.sign_in()
+    models = {"data": [{"id": i} for i in ("gpt-5", "gpt-5-mini", "gpt-4o-realtime", "gpt-image-1", "whisper-1", "o3")]}
+    seen = []
+
+    def handle(request):
+        seen.append(request.headers["authorization"])
+        return httpx.Response(200, json=models)
+
+    monkeypatch.setattr(chatgpt, "http", httpx.Client(transport=httpx.MockTransport(handle)))
+    chatgpt.save_key("sk-good")
+    saved = config.load_secrets()
+    assert saved["openai_api_key"] == "sk-good" and not chatgpt.is_oauth()
+    assert "refresh_token" not in saved["chatgpt"] and saved["chatgpt"]["client_id"] == "oaiapp_1"
+    assert chatgpt.list_models() == ["gpt-5-mini", "gpt-5"]
+    assert seen == ["Bearer sk-good"] * 2
+
+
+def test_refused_key_is_not_saved(home, monkeypatch):
+    transport = httpx.MockTransport(lambda request: httpx.Response(401, json={"error": {"code": "invalid_api_key"}}))
+    monkeypatch.setattr(chatgpt, "http", httpx.Client(transport=transport))
+    with pytest.raises(httpx.HTTPStatusError):
+        chatgpt.save_key("sk-bad")
+    assert config.load_secrets() == {}
+
+
+def test_plan_sign_in_after_a_key_drops_the_key(auth):
+    config.save_secrets(openai_api_key="sk-old")
+    auth.sign_in()
+    assert chatgpt.is_oauth() and config.load_secrets()["openai_api_key"] == ""

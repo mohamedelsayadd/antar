@@ -144,6 +144,7 @@ def state() -> dict[str, Any]:
         "config": asdict(cfg),
         "missing": list(config.errors(cfg)),
         "gmail": {"address": gmail.get("gmail_address", ""), "saved": bool(gmail.get("gmail_app_password"))},
+        "llm_key": not (claude if cfg.llm_provider == "claude" else chatgpt).is_oauth(),
         "schedule": schedule.is_on(),
         "waiting": waiting,
     }
@@ -277,12 +278,12 @@ def finish_claude(session: CurrentSession, code: Annotated[str, Body(embed=True)
         return _use("claude")
 
 
-@api.post("/llm/claude/key")
-def connect_claude_key(key: Annotated[str, Body(embed=True)]) -> dict[str, str]:
+@api.post("/llm/{provider}/key")
+def connect_key(provider: Literal["chatgpt", "claude"], key: Annotated[str, Body(embed=True)]) -> dict[str, str]:
     with config.lock():
         with _llm_errors():
-            steps.save_claude_key(key.strip())
-        return _use("claude")
+            steps.save_key(provider, key.strip())
+        return _use(provider)
 
 
 @api.get("/llm/models")
